@@ -260,4 +260,4 @@ Every new or changed test carries a RULE 3 comment; new function bodies follow R
 - [X] T071 End-to-end run from `quickstart.md` §5: no model-not-found warning, Grok answers its seat and its research (SC-010)
 - [X] T072 In the same run check SC-025 (each Gemini source in `linkedin_research.json` has a destination address, every excluded one has a warning naming its destination site, none names the redirect host), the disclosure wording, and that Domain Classification classified the domains without a max-tokens stop; if any of these fails, stop and report why
 - [X] T073 Record results and actual spend in `research.md` §10; tick tasks
-- [ ] T074 Self-review three times; commit; push the branch; open the PR (gate G4); never merge
+- [X] T074 Self-review three times; commit; push the branch; open the PR (gate G4); never merge
