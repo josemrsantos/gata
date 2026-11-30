@@ -1,5 +1,12 @@
 # TODO
 
+## Title banner cannot draw some accented letters
+
+**Reason:** A Portuguese run showed "Café" with an empty box, and paid image
+retries could not fix it.
+
+---
+
 ## Provider abstraction refactor — *Living Spec amendment to 024/032 (to be confirmed)*
 
 **Goal:** One class per provider handles everything that provider needs, and
