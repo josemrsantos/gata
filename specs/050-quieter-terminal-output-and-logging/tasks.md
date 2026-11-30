@@ -155,3 +155,84 @@
 | 5 Polish | T012–T019 | Full suite + ruff + docs + CHANGELOG + version + CLAUDE.md + TODO.md |
 | 6 Verify | T020–T021 | 2 real runs (quiet vs. verbose), no image generation |
 | **Total** | **21 tasks** | |
+
+---
+
+## Amendment A (2026-11-30) — full trace log
+
+**Branch**: `050-trace-log` | **Prerequisites**: plan.md and spec.md, Amendment A.
+Tests are written first and seen to fail (constitution §9); every test has a
+one-line comment (RULE 3).
+
+### Phase 7: Setup
+
+- [x] T022 Confirm branch `050-trace-log` and a passing baseline (`pytest tests`)
+- [x] T023 Add `tests/conftest.py`: tracing disallowed by default for every test;
+  a `traced` fixture allows it with the fallback folder under `tmp_path` (SC-017).
+  It needs `core/trace.py`, so the suite fails until T032
+
+### Phase 8: Tests (write first, confirm failing)
+
+- [x] T024 [US1] In `tests/test_trace.py`: DEBUG messages from project loggers are
+  recorded with time, level and source while terminal handlers receive exactly what
+  they did before; third-party below WARNING excluded, warnings included
+  (FR-015, FR-020, FR-023)
+- [x] T025 [US1] In `tests/test_trace.py`: each wrapped SDK method records request
+  before the call and outcome after with a shared id, step, tokens and cost; errors,
+  fallback and a call that never returns; parallel calls do not interleave; binary
+  and encrypted data become type and size; header fields are dropped; non-English
+  text stays readable; a model with no listed price shows cost "unknown"; wrappers
+  target the classes real clients use and are removed afterwards
+  (FR-016–FR-019, SC-016)
+- [x] T026 [US1] In `tests/test_trace.py`: every web request, redirect hop and
+  failure gives one line, without headers; printed lines are recorded once
+  (FR-015, FR-019)
+- [x] T027 [US2] In `tests/test_trace.py`: all five key values masked in the header,
+  messages, addresses (encoded too), errors, tracebacks and model text, including
+  keys set after the session starts (FR-021, SC-012)
+- [x] T028 [US3] In `tests/test_trace.py`: records are on disk immediately; interrupt,
+  error and non-zero exit give the right closing lines and traceback; the error is
+  re-raised (FR-013, FR-014, SC-013)
+- [x] T029 [US1] In `tests/test_trace.py`: file name, no overwrite, move to the output
+  folder with nothing left behind, first folder wins for run folders, unwritable file
+  or failed move warns once and the run continues (FR-011, FR-012, FR-022)
+- [x] T030 [US4] In `tests/test_trace.py`: the three entry points — folder for each
+  row of FR-012, early rejection traced to the fallback folder, `--help` untraced,
+  `--no-trace` creates nothing, terminal output identical with and without
+  (FR-009, FR-010, FR-012, FR-023, SC-010, SC-014)
+- [x] T031 [US1] In `tests/test_trace.py`: panel, parallel and dual-loop calls carry
+  their step name; `run_pipeline()` removes an earlier `run.log` and writes a new
+  one only on warnings; configuration files read are recorded (FR-014, FR-016,
+  FR-024, SC-015)
+
+### Phase 9: Implementation
+
+- [x] T032 [US1] Create `core/trace.py`: session, file, masking, logger, stream, SDK
+  and web wrappers, step names, folder handling, failure handling
+- [x] T033 [P] [US1] Add `@trace.in_step` to `run()` in `llm/fair_parallel_panel.py`,
+  `llm/parallel_panel.py`, `llm/dual_loop.py`
+- [x] T034 [US3] In `core/runner.py`: `use_run_folder()`, remove stale `run.log`,
+  log providers used; in `core/config_loader.py`: log each file read
+- [x] T035 [US4] In `pipeline.py`, `core/cli.py`, `newsletter_merge.py`: add
+  `--no-trace`, move the body after option parsing into a session; set the topic
+  folder (2+ audiences) and the edition folder
+- [x] T036 `pytest tests`, `ruff check .`, `ruff format` on changed files
+
+### Phase 10: Documents and governance
+
+- [x] T037 [P] `.specify/memory/constitution.md` to v1.7 with the approved wording
+- [x] T038 [P] `README.md` and `docs/architecture.md`: trace log, `--no-trace`
+- [x] T039 [P] `CHANGELOG.md` v1.35.0; version in `pyproject.toml`,
+  `core/__version__.py`, `uv.lock`; approved row ending in `CLAUDE.md`
+
+### Phase 11: Verification and PR
+
+- [x] T040 Live checks from `quickstart.md` (cap $2.00); record results in
+  `research.md`
+- [ ] T041 Self-review three times, commit, push, open the PR listing analyze
+  findings, deviations, cost and what was not verified
+
+### Dependencies
+
+T023 → T024–T031 → T032 → T033–T035 → T036 → T037–T039 → T040 → T041.
+T022–T029 deliver the record itself; T030, T035 make it available from the commands.

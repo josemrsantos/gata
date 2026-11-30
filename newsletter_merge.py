@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from core import trace
 from core.config_loader import load_providers_config
 from core.newsletter_merge import NewsletterMergeError, merge_edition, write_output
 
@@ -65,8 +66,25 @@ def main() -> None:
             " (no engagement_image.png is generated, no extra cost)"
         ),
     )
+    parser.add_argument(
+        "--no-trace",
+        action="store_true",
+        help=(
+            "do not write the full trace log (trace_<date>_<time>.log, written by"
+            " default in the edition folder)"
+        ),
+    )
     args = parser.parse_args()
+    # Loaded first, so every key is known before anything is recorded
     found_dotenv = load_dotenv()
+    with trace.session(not args.no_trace, vars(args)):
+        # The edition folder is known from the start, when it exists
+        if Path(args.edition_folder).is_dir():
+            trace.set_output_folder(args.edition_folder)
+        _run(args, found_dotenv)
+
+
+def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
     if found_dotenv:
         print("credentials loaded from .env file")
@@ -86,6 +104,8 @@ def main() -> None:
         except ValueError as exc:
             logger.error("providers config error: %s", exc)
             sys.exit(1)
+    if providers_config is None:
+        logger.debug("providers: built-in defaults")
     edition_dir = Path(args.edition_folder)
     output_path = (
         Path(args.output) if args.output else edition_dir / "merged_linkedin_post.md"

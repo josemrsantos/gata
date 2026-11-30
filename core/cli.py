@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from google.genai.errors import APIError as GeminiAPIError
 
 from agents.agent_cultural_strategist import infer_audiences
+from core import trace
 from core.config_loader import (
     load_communities,
     load_humor_config,
@@ -206,11 +207,25 @@ def main() -> None:
             " regardless of this flag)"
         ),
     )
+    parser.add_argument(
+        "--no-trace",
+        action="store_true",
+        help=(
+            "do not write the full trace log (trace_<date>_<time>.log, written by"
+            " default in the output folder)"
+        ),
+    )
     args = parser.parse_args()
+    # Loaded first, so every key is known before anything is recorded
+    found_dotenv = load_dotenv()
+    with trace.session(not args.no_trace, vars(args)):
+        _run(args, found_dotenv)
+
+
+def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
     if not args.topic.strip():
         print("error: topic must not be empty", file=sys.stderr)
         sys.exit(1)
-    found_dotenv = load_dotenv()
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(levelname)s: %(message)s",
@@ -307,6 +322,9 @@ def main() -> None:
     topic_slug = sanitize_path_segment(args.topic)
     output_dir = os.path.join(os.getcwd(), topic_slug)
     os.makedirs(output_dir, exist_ok=True)
+    # Several runs share one trace, so it sits beside the topic's summary
+    if len(audiences) > 1:
+        trace.set_output_folder(output_dir)
     failures = 0
     audience_telemetry: list[tuple[str, RunTelemetry]] = []
     for i, audience in enumerate(audiences, 1):

@@ -10,7 +10,7 @@ from agents import (
     agent_linkedin_post,
     agent_satirist,
 )
-from core import bundle_writer
+from core import bundle_writer, trace
 from core.image_generation import LINKEDIN_FEATURE_IMAGE_SIZE
 from core.types import (
     CartoonLayout,
@@ -109,6 +109,14 @@ _AGGREGATOR_CHAIN = [
 _GEMINI_EVAL_CHAIN = _GEMINI_PRO_CHAIN  # same model priority as evaluator chain
 
 
+def _remove_old_run_log(bundle_dir: Path) -> None:
+    """Delete a run.log left here by an earlier run (Spec 050 FR-024)."""
+    try:
+        (bundle_dir / "run.log").unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("could not remove the earlier run.log — %s", exc)
+
+
 def _report_prompt_file(bundle_dir: str) -> None:
     """Tell the operator no image was made and where the Gemini request is."""
     # absolute, so the operator can open it from any folder
@@ -162,9 +170,20 @@ def run_pipeline(
     concept = None
     telemetry = RunTelemetry()
     image_prompt_file: str | None = None
+    # The trace joins the run's other files unless the command chose a folder
+    bundle_folder = Path(output_path).parent / Path(output_path).stem
+    trace.use_run_folder(bundle_folder)
+    logger.debug(
+        "run_pipeline: providers from %s — panelists=%s aggregator=%s",
+        "built-in defaults" if providers_config is None else "providers config",
+        [[p.model_id for p in slot] for slot in panelist_providers],
+        [p.model_id for p in aggregator_providers],
+    )
     log_handler = _ListLogHandler()
     logging.getLogger().addHandler(log_handler)
     try:
+        # Any run.log present afterwards must belong to this run
+        _remove_old_run_log(bundle_folder)
         if research_only:
             # Research-only mode: skip the entire satirical pipeline — Cultural
             # Strategist, Satirist, Image Generator, Image Evaluator — and let

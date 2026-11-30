@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from google.genai.errors import APIError as GeminiAPIError
 
 from agents import trend_scout
+from core import trace
 from core.config_loader import (
     load_communities,
     load_humor_config,
@@ -149,7 +150,22 @@ def main() -> None:
             " regardless of this flag)"
         ),
     )
+    parser.add_argument(
+        "--no-trace",
+        action="store_true",
+        help=(
+            "do not write the full trace log (trace_<date>_<time>.log, written by"
+            " default in the run's output folder)"
+        ),
+    )
     args = parser.parse_args()
+    # Loaded first, so every key is known before anything is recorded
+    found_dotenv = load_dotenv()
+    with trace.session(not args.no_trace, vars(args)):
+        _run(args, found_dotenv)
+
+
+def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
     if args.angle and not args.linkedin_post:
         logger.info("--angle has no effect without --linkedin-post")
     if args.image_prompt_only and args.research_only:
@@ -173,8 +189,7 @@ def main() -> None:
     if args.layout is not None and args.layout not in ("horizontal", "vertical"):
         logger.error("--layout must be 'horizontal' or 'vertical'")
         sys.exit(1)
-    # Logging and env vars must be initialised before any config load can emit errors
-    found_dotenv = load_dotenv()
+    # Logging must be initialised before any config load can emit errors
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
         format="%(asctime)s [%(name)s] %(levelname)s %(message)s",
