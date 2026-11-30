@@ -229,7 +229,7 @@ one-line comment (RULE 3).
 
 - [x] T040 Live checks from `quickstart.md` (cap $2.00); record results in
   `research.md`
-- [ ] T041 Self-review three times, commit, push, open the PR listing analyze
+- [x] T041 Self-review three times, commit, push, open the PR listing analyze
   findings, deviations, cost and what was not verified
 
 ### Dependencies
