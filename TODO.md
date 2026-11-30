@@ -1,5 +1,38 @@
 # TODO
 
+## Provider abstraction refactor — *Living Spec amendment to 024/032 (to be confirmed)*
+
+**Goal:** One class per provider handles everything that provider needs, and
+config assigns models to every role, so the rest of the code does not know which
+LLMs it is using.
+
+**Reason:** About 200 lines in 13 files outside `llm/` mention a provider or
+model (including comments and messages). The provider classes only cover plain
+text generation, so research, image and Gemini-only agents call provider
+libraries directly, and `providers.yaml` controls only the panelists and
+aggregator.
+
+**Intended shape:**
+- Each provider class handles text, web search with sources, image reading,
+  image creation, cost, API key, display name and model quirks, and declares
+  which of these it supports.
+- Config gives every role an ordered list of models; only one place knows the
+  class names.
+- A startup check confirms each assigned provider can do the job and has its key.
+
+**Things to figure out:**
+- May config put any capable provider in any role, including aggregator?
+  Proposed: yes, with one rule: the aggregator's first-choice model is never a
+  panelist's first choice.
+- Constitution §1 (where defaults live) and §6 (names Grok as aggregator) would
+  need amendments, shown for approval first.
+- Whether to amend Spec 024/032 or open a new spec (RULE 18); neither has been
+  re-read yet.
+- What remains after automatic model selection (Spec 059), which may already
+  have moved some model lists into config.
+
+---
+
 ## FairParallelPanel executor hang risk — *new Spec (number TBD)*
 
 **Goal:** Fix the same `ThreadPoolExecutor` context-manager hang pattern in
