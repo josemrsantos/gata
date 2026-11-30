@@ -1,11 +1,14 @@
 # Gata Newsroom — Project Constitution
 
-**Version**: 1.6
+**Version**: 1.7
 **Ratified**: 2026-06-22
 **Ratified by**: Jose Santos (project lead)
 **Status**: Active
 
 **Amendment log**:
+- v1.7 (2026-11-30) — Spec 050 amendment A: §2 allows the trace log to record the
+  full image request, and states which bundle records already hold the image
+  concept. Approved by the project lead, 2026-11-30.
 - v1.6 (2026-10-27) — Spec 058: §3 and §6 no longer require the Satirist to wrap
   JSON in `<verdict>` tags. Panel replies are plain text, the aggregator writes a
   `PICK: N` line followed by its answer, and the Satirist's verdict is `LABEL: value`
@@ -85,10 +88,13 @@ the plan's Complexity Tracking table and explicitly accepted by the project lead
   checking `part.inline_data`
 - The raw binary from `inline_data.data` is written atomically to disk using
   `tempfile.NamedTemporaryFile` + `os.replace()`
-- The image prompt text is NEVER written to disk; only the final PNG is persisted —
-  with one exception: in `--image-prompt-only` mode no PNG is made, and the full image
-  request is written to `image_prompt.txt` in the run's bundle at the operator's
-  explicit request. No other mode writes the image prompt.
+- The only picture persisted is the final PNG. Text about the image is written to
+  disk only as follows: (a) the trace log (Spec 050) records the full image request
+  with every other model call, unless `--no-trace` is given; (b) the run's bundle
+  records (`prompt_card.txt`, `bc_log.txt` and the optional HTML pages) may hold the
+  image concept the request is built from; (c) in `--image-prompt-only` mode no PNG
+  is made, and the full image request is written to `image_prompt.txt` in the run's
+  bundle at the operator's explicit request. No other file holds the image request.
 - A partial or corrupt image file MUST NOT be left on disk if generation fails
 
 ### §3 — Output Contract
@@ -266,3 +272,4 @@ Rules:
 | 1.4 | 2026-10-04 | §1, §6 | Models no longer named: §1 states SDK rules and default-model rules and points at the code; §6 describes Grok roles (aggregator vs distinct panelist) instead of model names. Governance change, no spec | Jose Santos |
 | 1.5 | 2026-10-12 | §2 | Exception: `--image-prompt-only` writes the full image request to `image_prompt.txt`; every other mode still never writes the image prompt (Spec 056) | Jose Santos |
 | 1.6 | 2026-10-27 | §3, §6 | Panel replies are plain text, aggregator uses `PICK: N`, Satirist verdict is `LABEL: value` text (same fields as the old JSON); legacy `<verdict>`/JSON still tolerated by parsers (Spec 058) | Jose Santos |
+| 1.7 | 2026-11-30 | §2 | The trace log records the full image request (Spec 050 amendment A); bundle records that already hold the image concept are stated | Jose Santos |

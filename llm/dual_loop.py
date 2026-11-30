@@ -5,6 +5,7 @@ import logging
 import re
 import time
 
+from core import trace
 from core.types import (
     AgentTelemetry,
     ConversationLog,
@@ -144,6 +145,7 @@ class DualPersonaLoop(ConversationProtocol):
                 )
         raise RuntimeError(f"all providers exhausted for {persona.name}")
 
+    @trace.in_step
     def run(self, initial_input: str) -> LoopOutput:
         start = time.monotonic()
         proposer_messages: list[dict] = [{"role": "user", "content": initial_input}]

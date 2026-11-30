@@ -942,6 +942,24 @@ uk_prime_minister_resigns_over_housing/
 > Trend Scout does not appear in the summary when `--topic` is supplied directly — it was
 > bypassed. It appears only in community-mode runs.
 
+**Trace log (Spec 050 amendment A)**: `core/trace.py` writes one file per command.
+Each entry point (`pipeline.py`, `gata`, `newsletter_merge.py`) wraps its work in
+`trace.session()`, which observes the program at run time instead of editing call
+sites:
+
+| What | How |
+|---|---|
+| Program messages | `Logger.isEnabledFor`/`Logger.handle` are wrapped: project loggers create `DEBUG` records for the file, while existing handlers receive only what they would have without a trace |
+| Printed lines | `sys.stdout`/`sys.stderr` are copied line by line |
+| Model calls | `Messages.create`, `Completions.create`, `Responses.create` and `Models.generate_content` record the request before the call and the outcome after, with the panel step and calling functions |
+| Web requests | `httpx.Client.send` gives one line per hop or failure |
+
+The file starts in `~/.gata/logs/` and moves to the output folder once known:
+`run_pipeline()` calls `use_run_folder()`, `gata` sets the topic folder for two or
+more audiences, and `newsletter_merge.py` sets the edition folder. Key values are
+masked in every record, binary data is reduced to type and size, and a trace
+failure only warns. A new model SDK method must be added to `_MODEL_METHODS`.
+
 **Terminal output (Spec 050)**: `summary.txt` above is always written in full, regardless
 of verbosity. The *terminal* is quieter by default — `run_pipeline()`'s final `print()` is
 just `TOTAL: 22.5s — $0.0644` (via the new `format_total_line()`), not the full per-agent/

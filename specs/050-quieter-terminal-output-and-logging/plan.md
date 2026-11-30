@@ -135,3 +135,106 @@ untouched.
 ## Complexity Tracking
 
 *No entries — no constitution violations.*
+
+---
+
+## Amendment A (2026-11-30) — full trace log
+
+**Branch**: `050-trace-log` | **Version**: 1.34.1 → 1.35.0 | **Spec**:
+[spec.md](spec.md#amendment-a-2026-11-30--full-trace-log) (FR-009–FR-024)
+
+### Summary
+
+One new module, `core/trace.py`, owns the whole feature. Each entry point wraps its
+work in a trace session. The session observes the program from three central
+points instead of editing every call site: the standard logger, the four model
+SDK methods in use, and the web client's `send`. Decisions and rejected options
+are in [research.md](research.md).
+
+### Technical Context
+
+**Language/Version**: Python 3.10+ · **Primary Dependencies**: none new
+**Storage**: one text file per command
+**Testing**: pytest with mocks; SDK and web methods are replaced by fakes
+**Constraints**: terminal output and other files unchanged (FR-023); recording must
+never break a run (FR-022)
+**Scale/Scope**: 1 new module, about 10 modified source files, 1 new test file,
+1 new `tests/conftest.py`
+
+### Design
+
+| Concern | Design | Requirements |
+|---|---|---|
+| Session | `trace.session(enabled, command, options)` context manager. `main()` parses options, loads `.env`, then runs the rest inside the session. Outcome comes from how the block ends: normal, `SystemExit` (0 is success), `KeyboardInterrupt`, or any other error (traceback recorded, error re-raised). | FR-009, 010, 014 |
+| File | Created exclusively in `~/.gata/logs/`, moved when the folder is known. A reentrant lock guards one `write` + `flush` per record. | FR-011–013, 017 |
+| Folder | `trace.set_output_folder()` (gata topic folder, newsletter edition folder). `trace.use_run_folder()`, called by `run_pipeline()`, applies only if none is set. | FR-012 |
+| Program messages | `Logger.isEnabledFor` and `Logger.handle` are wrapped: project loggers create DEBUG records, which go to the trace; the original handlers receive a record only if it would have existed without the trace. No handler or level is added or changed, so terminal and `run.log` are untouched. | FR-015, 020, 023 |
+| Printed messages | `sys.stdout`/`sys.stderr` are proxied and copied line by line, skipping what log handlers write. | FR-015 |
+| Model calls | Wrap `Messages.create`, `Completions.create`, `Responses.create`, `Models.generate_content`. Request written before the call, outcome after, with an identifier, current panel step, project call chain, tokens and estimated cost from the existing price tables. | FR-016, 017 |
+| Step names | `@trace.in_step` on the three protocol `run()` methods; panels run one at a time. | FR-016 |
+| Binary data | Bytes, base64 blocks, `data:` addresses and encrypted blobs become type and size. | FR-018 |
+| Web requests | Wrap `httpx.Client.send`; one line per hop and one per failed request. | FR-019 |
+| Masking | Applied to each finished record, reading the key values at write time; plain and URL-encoded forms. | FR-021 |
+| Failure | Any trace error disables writing, warns once, and never raises. | FR-022 |
+| Stale `run.log` | `run_pipeline()` removes it when it starts, with or without the trace. | FR-024 |
+
+### Constitution Check (v1.6, amended to v1.7 in this PR)
+
+| # | Principle | Status | Note |
+|---|-----------|--------|------|
+| 1 | SDK and Model Rules | ✅ | No new SDK or model; existing SDK methods are observed. |
+| 2 | Image Output Rule | ⚠️ Amended | Full image requests are recorded; wording approved with the spec (v1.7). |
+| 3 | Output Contract | ✅ N/A | Replies are recorded, not parsed. |
+| 4 | Character Rules | ✅ N/A | |
+| 5 | Visual Style Rules | ✅ N/A | |
+| 6 | Satirist Verdict and Iteration Rules | ✅ N/A | Protocol `run()` gains a decorator only. |
+| 7 | Language Rule | ✅ N/A | File is UTF-8. |
+| 8 | Project Structure | ✅ | New module `core/trace.py`; no new top-level directory. |
+| 9 | Testing Rules | ✅ | Tests first, mocked, commented; tests never write to the real home or `output/`. |
+| 10 | Secrets and Security | ✅ | Key values masked; request headers never recorded. |
+| 11 | Development Stages | ✅ | Branch `050-trace-log`, PR. |
+| 12 | Code Quality | ✅ | ruff; no `print()` added in `core/`. |
+| 13 | Logging | ✅ | Uses existing module loggers. |
+
+### Source Code Changes
+
+```text
+core/trace.py               ADD    — session, file, masking, patches, step names
+pipeline.py                 MODIFY — --no-trace; main() wraps _run() in a session
+core/cli.py                 MODIFY — same; sets the topic folder for 2+ audiences
+newsletter_merge.py         MODIFY — same; sets the edition folder
+core/runner.py              MODIFY — use_run_folder(), stale run.log removal,
+                                     log which providers are used
+core/config_loader.py       MODIFY — log each configuration file read
+llm/fair_parallel_panel.py  MODIFY — @trace.in_step on run()
+llm/parallel_panel.py       MODIFY — same
+llm/dual_loop.py            MODIFY — same
+tests/conftest.py           ADD    — tracing off by default in tests
+tests/test_trace.py         ADD    — requirements and success criteria
+.specify/memory/constitution.md, CLAUDE.md, README.md, docs/architecture.md,
+CHANGELOG.md, pyproject.toml, core/__version__.py, uv.lock
+```
+
+### Complexity Tracking
+
+| Item | Why Needed | Simpler Alternative Rejected Because |
+|------|------------|--------------------------------------|
+| Wrapping logger, SDK, web client and stream methods at run time | Records every call, including from future call sites, without changing terminal behaviour | Editing about a dozen call sites misses new ones; adding a log handler changes what the terminal shows |
+
+### Risks
+
+- The wrappers depend on library method names. A test checks that each wrapped
+  method is the one the real clients use, and the live runs check the output.
+- SDK-internal retries do not appear as separate model calls; each attempt appears
+  as its own web request line.
+- Configuration files are recorded as each is read, shortly after the opening
+  lines rather than inside them.
+- Cost in the closing lines is the estimate for recorded model calls, which can
+  differ from the terminal total by calls telemetry does not count. A model with
+  no listed price shows "unknown" and is counted separately.
+- The provider refactor in `TODO.md` will move the four SDK calls; the wrappers sit
+  below them and keep working.
+
+### Live check budget
+
+Per the spec: about $1.20, capped at $2.00 ([quickstart.md](quickstart.md)).

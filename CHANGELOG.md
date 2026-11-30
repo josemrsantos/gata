@@ -1,5 +1,25 @@
 # CHANGELOG
 
+## v1.35.0 (2026-11-30)
+
+### Features
+
+* feat: a full trace log of every command
+
+* **Trace log.** `gata`, `pipeline.py` and `newsletter_merge.py` now write one
+  `trace_<date>_<time>.log` per command, on by default: `DEBUG` messages, printed
+  lines, every model call with its full prompt, reply, tokens, estimated cost and
+  errors, one line per web request, and how the command ended. It is written as the
+  command runs, so a stopped run keeps what happened.
+* **Where.** The run's bundle folder; the topic folder for a `gata` run with several
+  audiences; the edition folder for a newsletter merge; `~/.gata/logs/` when a command
+  stops before its folder is known.
+* **Safety.** API key values are masked, request headers are never recorded and images
+  appear as type and size. The file holds full prompts and articles.
+* **New option.** `--no-trace`. Terminal output is unchanged either way.
+* **Fix.** A `run.log` left by an earlier run in the same folder is removed.
+* **Governance.** Constitution v1.7 (§2): the trace log may record image requests.
+
 ## v1.34.1 (2026-11-30)
 
 ### Bug Fixes

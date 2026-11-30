@@ -1,5 +1,10 @@
 # Spec 050 — Quieter Default Terminal Output + Persistent Logging
 
+> **Note (2026-11-30)**: everything above "Amendment A" is the original spec,
+> already built and merged; its header status was never updated. It concerns the
+> terminal and `run.log`. The full trace log, on by default, is in
+> [Amendment A](#amendment-a-2026-11-30--full-trace-log).
+
 **Stage**: 050
 **Branch**: `050-quieter-terminal-output-and-logging`
 **Status**: Draft — awaiting approval
@@ -172,3 +177,235 @@ message, containing those formatted log lines (not `INFO`/`DEBUG`).
   is known) as the cost of one-file-per-run tidiness.
 - `--verbose`/`-v` restores *today's exact* output — not a new third
   intermediate verbosity tier.
+
+---
+
+## Amendment A (2026-11-30) — full trace log
+
+**Branch**: `050-trace-log` · **Status**: Approved 2026-11-30 ·
+**Target version**: 1.35.0
+
+### Problem
+
+When a run goes wrong there is too little to trace it. For two consecutive weeks a
+retired model was replaced by a fallback, and working out what had run needed
+terminal output pasted by hand. `run.log` holds only warnings, is written when a
+run ends, leaves out earlier steps such as audience inference, and the newsletter
+merge writes none. There is no complete record of what was sent to each model and
+what came back.
+
+### Goal
+
+Every command leaves one detailed record of everything it did, on by default.
+
+### Clarifications (2026-11-30)
+
+- Q: On or off by default, and how detailed? → On by default, at DEBUG level.
+- Q: One file per command, or one per audience? → One per command, so audience
+  inference and other early steps are included. It lives in the run's output
+  folder, or in `~/.gata/logs/` if the command fails before that folder exists.
+- Q: Keep earlier trace files when a folder is reused? → Yes. Date and time are in
+  each name; nothing is deleted automatically.
+- Q: How much from third-party libraries? → Their request lines, warnings and
+  errors, but not their internal debug output.
+- Q: Fix the old `run.log` left behind by a re-run with no warnings? → Yes.
+- Also agreed: a new file separate from `run.log`; terminal output and `run.log`
+  unchanged; all three commands; full prompts and replies; API keys masked; images
+  noted by type and size; written as the run progresses; `--no-trace` to disable.
+
+### User scenarios & testing
+
+1. **Trace a bad run (P1).** An operator finds a model missing from a result. They
+   open the run's trace file and see each model call in order: what was asked,
+   which model answered or why it failed, which fallback took over, what it cost.
+   *Independent test*: force one model to fail in a mocked run and find the
+   failure, the fallback and both requests in the file.
+2. **Keep secrets out (P1).** An operator shares a trace file. No API key appears
+   in it. *Independent test*: run with known dummy keys, including one sent inside
+   a web address and one quoted by an error, and search the file for them.
+3. **Run that never finishes (P2).** A run is stopped or crashes. The file still
+   holds everything up to that point, including requests still waiting for a reply.
+   *Independent test*: interrupt a mocked run during a model call.
+4. **Switch it off (P3).** With `--no-trace`, no trace file is created.
+
+### Requirements
+
+**Which commands, and where the file goes**
+
+- **FR-009**: `pipeline.py`, `gata` and `newsletter_merge.py` each write exactly
+  one trace file per command, by default.
+- **FR-010**: All three accept `--no-trace`. With it, no trace file is created
+  anywhere and everything else behaves the same.
+- **FR-011**: The file is named `trace_YYYYMMDD_HHMMSS.log` from the local time the
+  command started. An existing file is never overwritten (a number is added to the
+  name if needed), and no trace file is ever deleted automatically.
+- **FR-012**: The file ends up in the command's output folder:
+
+  | Command | Folder |
+  |---|---|
+  | `pipeline.py` | the run folder |
+  | `gata` producing one run (one audience, or research-only) | the run folder |
+  | `gata` with two or more audiences to run, even if some fail | the topic folder |
+  | `newsletter_merge.py` | the edition folder |
+  | any command that ends before its folder is determined | `~/.gata/logs/` |
+
+  Records made before the folder is determined are in the same file, and no copy
+  is left in `~/.gata/logs/` once the file is in the output folder.
+- **FR-013**: The file is written as the command runs. Each record is on disk
+  before the command moves on, so a stopped or crashed command leaves everything
+  up to that point.
+
+**What it contains**
+
+- **FR-014**: It opens with the program version, the command and its options, the
+  working directory, the start time and which configuration files were used (or
+  that built-in defaults were). It closes with how the command ended (success,
+  failure or interrupted), its duration, its total cost where known and its output
+  folder. An unexpected error is recorded with its full traceback. A command that
+  is killed outright cannot write the closing part.
+- **FR-015**: Each record carries a timestamp, a level and the part of the program
+  it came from. All of this program's own messages at DEBUG and above are recorded,
+  with or without `--verbose`, as are the progress and result messages it prints.
+- **FR-016**: Every model call is recorded, including retries, failed attempts,
+  fallbacks and calls abandoned on timeout. The request is recorded when sent:
+  provider, model, calling step, full instructions and messages, and settings such
+  as output limit, timeout and tools. The outcome is recorded when it arrives:
+  full reply text, returned source links, stop reason, tokens, cost where known
+  and duration, or the error. Replies are never shortened.
+- **FR-017**: Request and outcome share an identifier, and records from calls
+  running in parallel never mix inside one another.
+- **FR-018**: Images and other binary data, sent or received, appear as type and
+  size only.
+- **FR-019**: Every web request made by the program or its libraries appears as one
+  line with its method, address and outcome. Request headers are not recorded.
+- **FR-020**: From third-party libraries, only those request lines, warnings and
+  errors are recorded.
+
+**Safety**
+
+- **FR-021**: The value of each API key the program can read
+  (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `XAI_API_KEY`,
+  `NEWSAPI_ORG_KEY`) is replaced by a placeholder naming the key, wherever it would
+  appear: the command line, web addresses (including encoded), error messages,
+  tracebacks or model text. This holds from the first record, including for keys
+  loaded from a `.env` file.
+- **FR-022**: If the trace file cannot be written or moved, the command continues
+  and shows one warning. A file that cannot be moved stays where it is.
+
+**What must not change, and the `run.log` fix**
+
+- **FR-023**: Apart from `--help` listing the new option and the warning in
+  FR-022, terminal output, `run.log` content and every other output file are the
+  same with or without the trace. FR-007 still applies to `run.log`.
+- **FR-024**: A run removes any earlier `run.log` from its run folder when it
+  starts using that folder, so a `run.log` present afterwards belongs to that run.
+
+### Key entities
+
+- **Trace file**: the full record of one command.
+- **Model call record**: a request and its outcome, linked by an identifier.
+
+### Edge cases
+
+- Two commands started in the same second write two separate files.
+- A command rejected while its options are being read (a mistyped option, or
+  `--help`) writes no trace. Any later rejection, such as a missing key or
+  conflicting options, does.
+- A call abandoned on timeout may never report an outcome if the command ends
+  first; its request is still there.
+- Text in any language is stored readably.
+
+### Success criteria
+
+- **SC-010**: Each of the three commands leaves exactly one new trace file in the
+  folder given by FR-012; with `--no-trace` it leaves none.
+- **SC-011**: Every model call listed in a run's `telemetry.json` has a matching
+  request and outcome in the trace; calls not listed there (such as audience
+  inference) appear too.
+- **SC-012**: Searching every trace file from the tests and the live checks for
+  each key value finds nothing.
+- **SC-013**: A run stopped by an error or interrupt leaves a trace holding the
+  last request sent and how the run ended.
+- **SC-014**: Terminal output and other output files match with and without the
+  trace.
+- **SC-015**: Two runs into one folder leave two trace files, and if the second has
+  no warnings, no `run.log`.
+- **SC-016**: No trace file contains image data.
+- **SC-017**: All tests pass without writing outside temporary folders, and lint
+  passes.
+
+### Out of scope
+
+- Running `agents/trend_scout.py` on its own (its work inside `pipeline.py` is
+  traced).
+- Size limits, automatic clean-up, or a tool to read trace files.
+- Other files left over from an earlier run in a reused folder.
+- Any change to terminal output or to the format of `run.log`.
+
+### Cost of paid live calls
+
+| Check | Estimate |
+|---|---|
+| One `pipeline.py` community-mode run with `--linkedin-post --image-prompt-only` | $0.50 |
+| One `gata` run for two audiences, creating real images, in a temporary folder | $0.50 |
+| One newsletter merge on a temporary copy of an edition | $0.20 |
+
+About **$1.20**, capped at **$2.00**. Only the first has comparable past runs
+($0.18–0.92 for an article run); the other two are not based on measurements.
+
+### Governance changes (approved with this spec)
+
+**1. Constitution, version 1.6 → 1.7.** Without this, recording full requests
+breaks §2. In §2, this bullet:
+
+```text
+- The image prompt text is NEVER written to disk; only the final PNG is persisted —
+  with one exception: in `--image-prompt-only` mode no PNG is made, and the full image
+  request is written to `image_prompt.txt` in the run's bundle at the operator's
+  explicit request. No other mode writes the image prompt.
+```
+
+is replaced by:
+
+```text
+- The only picture persisted is the final PNG. Text about the image is written to
+  disk only as follows: (a) the trace log (Spec 050) records the full image request
+  with every other model call, unless `--no-trace` is given; (b) the run's bundle
+  records (`prompt_card.txt`, `bc_log.txt` and the optional HTML pages) may hold the
+  image concept the request is built from; (c) in `--image-prompt-only` mode no PNG
+  is made, and the full image request is written to `image_prompt.txt` in the run's
+  bundle at the operator's explicit request. No other file holds the image request.
+```
+
+Item (b) describes files the program already writes, which the current wording
+does not allow for.
+
+Amendment log entry (dated on approval):
+
+```text
+- v1.7 (YYYY-MM-DD) — Spec 050 amendment A: §2 allows the trace log to record the
+  full image request, and states which bundle records already hold the image
+  concept. Approved by the project lead, YYYY-MM-DD.
+```
+
+The amendment record table gains the matching 1.7 row (principle §2), and the
+header version becomes 1.7.
+
+**2. `CLAUDE.md`, row 050 of "Completed Stages"** gains this ending, in the
+implementation PR:
+
+```text
+; amendment A (1.35.0): one full trace log per command, on by default (`--no-trace` to disable), API keys masked; stale `run.log` removed on re-run
+```
+
+**3. `TODO.md`**: no change.
+
+### Assumptions and risks
+
+- Trace files contain full prompts, research and articles. In this repository
+  `output/` is ignored by git, but `gata` writes into the current folder, so a trace
+  could be committed from another project.
+- Only the exact values of the listed keys are masked; any other sensitive text
+  typed into a topic or option is recorded as typed.
+- File sizes have not been measured, and nothing limits their growth.
+- The existing earlier choice to buffer `run.log` in memory is unchanged.

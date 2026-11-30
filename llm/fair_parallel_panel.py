@@ -5,6 +5,7 @@ import logging
 import time
 from typing import Callable
 
+from core import trace
 from core.types import (
     AgentTelemetry,
     ConversationLog,
@@ -206,6 +207,7 @@ class FairParallelPanel(ConversationProtocol):
         lines.append("Reply in the same format as before.")
         return "\n".join(lines)
 
+    @trace.in_step
     def run(self, initial_input: str) -> LoopOutput:
         start = time.monotonic()
         log = ConversationLog(loop_name=self._panel_name)

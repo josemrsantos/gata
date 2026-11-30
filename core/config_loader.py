@@ -36,6 +36,7 @@ def load_communities(path: str) -> list[Community]:
         raise ValueError(f"Config file not found: {path}")
     except yaml.YAMLError as exc:
         raise ValueError(f"{path} is not valid YAML: {exc}") from exc
+    logger.debug("config: read %s", path)
 
     if not isinstance(raw, dict) or "communities" not in raw:
         raise ValueError("Config file is missing required top-level 'communities' key")
@@ -151,9 +152,11 @@ def load_providers_config(path: str) -> ProvidersConfig | None:
         with open(path) as f:
             raw = yaml.safe_load(f)
     except FileNotFoundError:
+        logger.debug("config: %s not found", path)
         return None
     except yaml.YAMLError as exc:
         raise ValueError(f"{path} is not valid YAML: {exc}") from exc
+    logger.debug("config: read %s", path)
 
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: must be a YAML mapping")
@@ -203,9 +206,11 @@ def load_humor_config(path: str) -> HumorConfig | None:
         with open(path) as f:
             raw = yaml.safe_load(f)
     except FileNotFoundError:
+        logger.debug("config: %s not found", path)
         return None
     except yaml.YAMLError as exc:
         raise ValueError(f"{path} is not valid YAML: {exc}") from exc
+    logger.debug("config: read %s", path)
 
     if not isinstance(raw, dict) or "agents" not in raw:
         raise ValueError(f"{path} is missing required top-level 'agents' key")

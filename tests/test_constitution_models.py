@@ -43,13 +43,21 @@ def test_section_1_states_the_default_model_rules():
         assert phrase in text, phrase
 
 
-def test_constitution_version_and_amendment_record_are_1_6():
+def test_constitution_version_and_amendment_record_are_1_7():
     # An amendment is only valid with a version bump and an amendment-record row,
     # per the constitution's own Amendment Procedure.
     text = _CONSTITUTION.read_text()
-    assert "**Version**: 1.6" in text
-    assert "- v1.6 (" in text
-    assert re.search(r"^\| 1\.6 \|", text, re.M)
+    assert "**Version**: 1.7" in text
+    assert "- v1.7 (" in text
+    assert re.search(r"^\| 1\.7 \|", text, re.M)
+
+
+def test_section_2_allows_the_trace_log_to_record_image_requests():
+    # Spec 050 amendment A (constitution v1.7): the trace log writes the image
+    # request to disk, so §2 must say that it may.
+    section = _section("### §2", "### §3")
+    assert "trace log" in section
+    assert "--no-trace" in section
 
 
 def test_section_3_and_6_no_longer_require_verdict_tags_or_json():

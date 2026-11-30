@@ -196,6 +196,7 @@ python pipeline.py --community uk-politics --research-only --linkedin-post
 | `--research-only` | — | off | Skip the entire satirical pipeline (Cultural Strategist, Satirist, Image Generator, Image Evaluator) and produce only a researched report — neutral `research_report.md` by default, or the branded `linkedin_post.md` when combined with `--linkedin-post`. On the `gata` CLI, runs once using the first selected audience (the default, the first `--audience`, or the first inferred audience with `--infer-audiences`) instead of looping per audience |
 | `--image-prompt-only` | — | off | Run every stage except image creation and evaluation. Each audience's bundle gets `image_prompt.txt` — a short header (title, picture size such as 1200x644 with `--linkedin-post`, a note that the title banner and crop are not applied), a separator line, then the exact request a normal run sends to Gemini — and the terminal says no image was auto-generated and where the file is. Warns if the request has no Gata description. Has no effect with `--research-only`. Available on both `gata` and `pipeline.py` |
 | `--verbose` / `-v` | — | off | Show the full per-agent/per-model cost breakdown and `INFO`-level logs on screen (default: a single `TOTAL:` line and `WARNING`+ only). Full detail is always saved to `summary.txt` regardless of this flag |
+| `--no-trace` | — | off | Do not write the [trace log](#trace-log). Available on `gata`, `pipeline.py` and `newsletter_merge.py` |
 
 ### Output bundle
 
@@ -216,9 +217,36 @@ Each run writes a bundle folder containing:
 | `linkedin_post.md` | Researched, non-satirical companion article — independently researched by Claude/Gemini/Grok (paywalled/low-reliability domains filtered before drafting), opening with a labelled Executive Summary and organised by agreed angles, citing sources inline as numbered footnotes against a code-built, matching Sources list (up to 15); the AI-authorship disclosure and pipeline metrics sit at the bottom, inside "Behind the Scenes" (`--linkedin-post` only). The disclosure counts and names only the models that really researched this run |
 | `linkedin_notification.txt` | Serious push-notification teaser for LinkedIn followers (`--linkedin-post` only) |
 | `research_report.md` | Neutral, unbranded researched report — same research/angle-planning/writing engine as `linkedin_post.md`, but no Gata branding, no closing/subscribe block, no "Behind the Scenes" tech-stack promo (`--research-only` without `--linkedin-post` only) |
-| `run.log` | Every `WARNING`-and-above log message from that run, regardless of terminal verbosity — present only if the run logged at least one (omitted for a clean run) |
+| `run.log` | Every `WARNING`-and-above log message from that run, regardless of terminal verbosity — present only if the run logged at least one (omitted for a clean run; one left by an earlier run in the same folder is removed) |
+| `trace_<date>_<time>.log` | The full [trace log](#trace-log) of the command (not written with `--no-trace`) |
 
 In `--research-only` mode, `cartoon.png`, `agent0_log.txt`, `bc_log.txt`, and `prompt_card.txt` are never created — no cartoon is generated — and the bundle lives under `output/research/{topic_slug}_{timestamp}/` instead of an image-derived path.
+
+## Trace log
+
+Every `gata`, `pipeline.py` and `newsletter_merge.py` command writes one
+`trace_YYYYMMDD_HHMMSS.log` file, on by default. It records, as the command runs:
+
+- the version, command, options, working directory and configuration files read
+- this program's messages at `DEBUG` level and the lines printed to the terminal
+- every model call: full prompt and settings, full reply, tokens, estimated cost,
+  duration, and any error or fallback
+- one line per web request (method, address, result; never headers)
+- how the command ended
+
+| Command | Where the file goes |
+|---|---|
+| `pipeline.py` | the run's bundle folder |
+| `gata`, one run (one audience, or `--research-only`) | the run's bundle folder |
+| `gata`, two or more audiences | the topic folder |
+| `newsletter_merge.py` | the edition folder |
+| a command that stops before its folder is known | `~/.gata/logs/` |
+
+API key values are masked, and images appear as type and size only. Earlier trace
+files are never overwritten or deleted. They contain full prompts and articles, and
+only the API keys are masked: `gata` writes into the current folder, so check before
+committing one from another project. Use `--no-trace` to switch it off. The terminal
+output is the same either way.
 
 ## Communities
 
@@ -342,6 +370,7 @@ communication protocol framework.
 | 45 | LinkedIn feature image size correction — `engagement_image.png` and, with `--linkedin-post` on a single-panel/horizontal cartoon, `cartoon.png` are corrected in Python (Gemini aspect-ratio hint + Pillow centre-crop/resize) to exactly LinkedIn's 1200x644 Article-cover size, so LinkedIn's own auto-crop never clips the image | ✅ |
 | 46 | Research-only mode — `--research-only` skips the entire satirical pipeline (Cultural Strategist, Satirist, Image Generator, Image Evaluator) and runs only the research/angle-planning/writing engine, producing a neutral `research_report.md` by default or the branded `linkedin_post.md` when combined with `--linkedin-post`; on the `gata` CLI it runs once (first inferred audience) instead of once per audience | ✅ |
 | 50 | Quieter default terminal output + persistent logging — the terminal now shows one-line progress markers plus a single `TOTAL:` line by default (the full per-agent/per-model breakdown moves behind a new `--verbose`/`-v` flag, which also unifies `pipeline.py`'s log level with `gata`'s); every run's own `WARNING`-and-above messages are persisted to a new `run.log` in its bundle, regardless of verbosity | ✅ |
+| 50A | Full trace log — one detailed record per command (`gata`, `pipeline.py`, `newsletter_merge.py`), on by default: `DEBUG` messages, every model call with full prompt and reply, web requests and outcome, with API keys masked; `--no-trace` disables it; a stale `run.log` is removed on a re-run | ✅ |
 | 52 | FairParallelPanel verdict truncation fix — `_extract_proposer_verdict()` recovers a response truncated before its closing `</verdict>` tag (max_tokens cutoff) instead of dropping the panelist; LinkedIn Angle Planning's `max_tokens` raised 1200→2500, the one call site with live-proven evidence | ✅ |
 | 53 | LinkedIn Post panel `max_tokens` follow-up — a real run's persisted `run.log` showed the same truncation mechanism at two more `FairParallelPanel` call sites; Domain Classification's `max_tokens` raised 1000→2000 and LinkedIn Article Writing's raised 3000→4000 | ✅ |
 | 54 | Model currency refresh II — defaults, fallback chains and cost tables updated to what each provider serves today (verified against official docs and one live call per default): Claude defaults move to `claude-sonnet-5-5` / `claude-opus-5-5`, Gemini Flash-Lite to `gemini-3.5-flash-lite`, the image chain to the stable `gemini-3.1-flash-image` → `gemini-3-pro-image`; Claude/Gemini/Grok price tables completed (and the `claude-sonnet-5` price corrected to $2/$10); constitution v1.3. *Amended 2026-11-30*: the retired `grok-build-0.1` panelist is replaced by `grok-4.20-0309-non-reasoning`, and the rerouted `gemini-2.5-flash` / `gemini-2.5-pro` by `gemini-3.5-flash-lite` / `gemini-3.8-flash` | ✅ |
