@@ -12,7 +12,7 @@ _COST_PER_M: dict[str, tuple[float, float]] = {
     "grok-4.6": (2.00, 6.00),
     "grok-4.5": (2.00, 6.00),
     "grok-4.3": (1.25, 2.50),
-    "grok-build-0.1": (1.00, 2.00),
+    "grok-4.20-0309-non-reasoning": (1.25, 2.50),
     # grok-3, grok-3-mini, grok-3-fast, and grok-3-mini-fast are retired (spec 039).
     # Confirmed by a live API call (re-confirmed 2026-10-04, spec 054: xAI reports
     # model grok-4.3 for grok-3 and grok-3-mini): all four now silently redirect to

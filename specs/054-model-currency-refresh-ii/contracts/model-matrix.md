@@ -46,3 +46,10 @@ is enabled by default (FR-006).
 - No retired name appears in any default chain.
 - Grok panelist ≠ Grok aggregator (constitution §6).
 - Provider order inside each chain is unchanged from `main`.
+
+## 5. Amendment B (2026-11-30)
+
+Section 1 above records the October state. The chains now in force are in `../plan.md`
+under "Chains after the change". Prices: ADD `grok-4.20-0309-non-reasoning` 1.25/2.50;
+REMOVE `grok-build-0.1`; `gemini-2.5-pro` becomes an alias at 0.75/3.75;
+`gemini-2.5-flash` stays at 0.30/2.50 as an alias of `gemini-3.5-flash-lite`.

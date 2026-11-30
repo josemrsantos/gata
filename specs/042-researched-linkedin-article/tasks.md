@@ -147,3 +147,29 @@ next real `--linkedin-post` use, not necessarily before merge.
 | 4 Polish | T012–T016 | Full suite + ruff + CHANGELOG + version + doc check |
 | 5 Verify | T017–T018 | Real end-to-end regression run |
 | **Total** | **18 tasks** | |
+
+---
+
+# Tasks: Gemini sources and an accurate disclosure (Amendment, 2026-11-30)
+
+Runs between T067 and T068 of Spec 054 Amendment B (same branch and PR). Tests go in
+`tests/test_agent_linkedin_post.py` with `httpx` mocked; code goes in
+`agents/agent_linkedin_post.py`. RULE 3 comments on tests; RULE 14 in function bodies.
+
+## Tests — write first, confirm failing
+
+- [X] T019 `_resolve_redirect_link`: 302 with an outside `Location` → that address, requested with `follow_redirects=False` and the timeout; no `Location`, non-redirect status, `Location` on the redirect host, non-http address, or exception → `None` (FR-035)
+- [X] T020 `_resolve_sources`: redirect link published with the destination address and destination-domain title; Gemini's supplied site name never used as the title (including a subdomain destination); provider title still matched on the original link (FR-034)
+- [X] T021 `_resolve_sources`: unresolved link dropped with a WARNING; destination whose title fetch fails or times out is kept using the slug or provider title; two links with one destination listed once; non-redirect URLs unchanged. Replace the old wrapper-fallback test and remove the three `_is_unresolved_redirect_wrapper` tests (FR-034, FR-035)
+- [X] T022 `research_all_panelists` with a temporary cache holding a low verdict for the redirect host: a resolved source with a good destination is kept, the host is never sent to classification; a low destination is excluded and the warning names it (FR-033, FR-036, SC-022, SC-023)
+- [X] T023 `_build_disclosure` for one, two and three researchers; no "same panel" wording; `_assemble_article` and `_assemble_report` take `researchers` (update their existing tests) (FR-037, SC-024)
+- [X] T024 `generate_linkedin_post` names exactly the seats with a digest, each provider once, including a digest with no surviving sources (FR-037, SC-024)
+- [X] T025 WARNING for a digest with findings and no surviving source, and for an article or report with no Sources section (FR-038)
+- [X] T026 Run the suite and confirm T019–T025 fail for the expected reason
+
+## Implementation
+
+- [X] T027 Add `_resolve_redirect_link`; resolve redirect links in `_resolve_sources` on a non-blocking executor, drop, rewrite and deduplicate; remove `_is_unresolved_redirect_wrapper` (plan steps 1–2)
+- [X] T028 `_build_disclosure`, the `researchers` argument and its derivation in `generate_linkedin_post` (plan step 4)
+- [X] T029 The two warnings (plan step 5)
+- [X] T030 Run the suite and `ruff check .`; all pass

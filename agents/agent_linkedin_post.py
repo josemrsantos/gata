@@ -193,14 +193,51 @@ _WRITER_AGGREGATOR_SYSTEM = (
     " outside the PICK line and the article."
 )
 
-# Code-inserted, never LLM-authored — guarantees the disclosure is always present
-# and always worded consistently (Spec 042 FR-013).
-_DISCLOSURE = (
-    "*This article was independently researched by three AI models (Claude,"
-    " Gemini, and Grok), each performing its own web search, then drafted by the"
-    " same panel and synthesized by an editorial AI. No human wrote this"
-    " article's text.*"
-)
+# Model-id prefix of each research provider and the name the disclosure uses.
+_RESEARCHER_FAMILIES = (("claude", "Claude"), ("gemini", "Gemini"), ("grok", "Grok"))
+_COUNT_WORDS = {1: "one", 2: "two", 3: "three"}
+
+
+def _researcher_names(
+    digests: list[ResearchDigest | None],
+    panelist_providers: list[list[LLMProvider]],
+) -> list[str]:
+    # Each provider whose research returned findings, once (Spec 042 amendment
+    # 2026-11-30 FR-037); a model of an unknown family is named by its own id.
+    model_ids = [
+        slot[0].model_id
+        for slot, digest in zip(panelist_providers, digests)
+        if digest is not None
+    ]
+    names = [
+        name
+        for prefix, name in _RESEARCHER_FAMILIES
+        if any(model_id.startswith(prefix) for model_id in model_ids)
+    ]
+    known = tuple(prefix for prefix, _ in _RESEARCHER_FAMILIES)
+    others = [model_id for model_id in model_ids if not model_id.startswith(known)]
+    return names + list(dict.fromkeys(others))
+
+
+def _build_disclosure(researchers: list[str]) -> str:
+    # Code-built, never LLM-authored — guarantees the disclosure is always present,
+    # worded consistently (Spec 042 FR-013) and true for this run (FR-037).
+    count = len(researchers)
+    if count == 1:
+        who = f"one AI model ({researchers[0]}), which performed its own web search"
+    else:
+        listed = ", ".join(researchers[:-1])
+        listed += f"{',' if count > 2 else ''} and {researchers[-1]}"
+        who = (
+            f"{_COUNT_WORDS.get(count, count)} AI models ({listed}), each performing"
+            " its own web search"
+        )
+    return (
+        f"*This article was independently researched by {who}, then drafted by a"
+        " panel of AI models and synthesized by an editorial AI. No human wrote this"
+        " article's text.*"
+    )
+
 
 # Static closing block appended after the article body.
 _CLOSING_BLOCK = (
@@ -279,19 +316,43 @@ def _domain_from_url(url: str) -> str:
     return netloc or url
 
 
-# Gemini's own grounding-redirect host (Spec 043) — its path is an opaque
-# tracking token, never real page content. Confirmed live (Spec 044): when a
-# fetch through this host fails before any redirect resolves, slug
-# humanisation would otherwise run on that opaque token and publish
-# base64-noise as a "title" — _resolve_sources skips the slug step in
-# exactly that situation (see _is_unresolved_redirect_wrapper).
+# Gemini's own grounding-redirect host (Spec 043): its path is an opaque tracking
+# token, so a source behind it is judged, titled and published by the destination
+# it redirects to, never by the redirect link itself (Spec 042 amendment
+# 2026-11-30 FR-033/FR-034).
 _GROUNDING_REDIRECT_HOST = "vertexaisearch.cloud.google.com"
 
 
-def _is_unresolved_redirect_wrapper(original_url: str, slug_url: str) -> bool:
-    return slug_url == original_url and _domain_from_url(original_url) == (
-        _GROUNDING_REDIRECT_HOST
-    )
+def _is_redirect_link(url: str) -> bool:
+    return _domain_from_url(url) == _GROUNDING_REDIRECT_HOST
+
+
+def _resolve_redirect_link(url: str) -> str | None:
+    """Return the destination a Gemini redirect link declares, or None (FR-035).
+
+    Reads the redirect's Location without visiting the destination, so a slow or
+    bot-gated site cannot hide its own address. Never raises.
+    """
+    try:
+        response = httpx.get(
+            url,
+            follow_redirects=False,
+            timeout=_TITLE_FETCH_TIMEOUT_SECONDS,
+            headers=_TITLE_FETCH_HEADERS,
+        )
+    except Exception as exc:
+        logger.debug(
+            "linkedin_research: redirect resolution failed for %s — %s", url, exc
+        )
+        return None
+    if not response.is_redirect:
+        return None
+    location = response.headers.get("location", "")
+    parsed = urlparse(location)
+    # Only an absolute web address outside the redirect host is a destination
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    return None if _is_redirect_link(location) else location
 
 
 def _extract_title_tag(html_text: str) -> str | None:
@@ -429,6 +490,59 @@ def _split_source_titles_block(text: str) -> tuple[str, dict[str, str]]:
     return summary, titles
 
 
+def _lookup_in_parallel(urls: list[str], lookup, failed) -> dict:
+    """Run lookup(url) for every URL at once; a failure or straggler yields
+    failed(url) and never blocks the caller (Spec 042 amendment 2026-09-15 FR-032).
+    """
+    if not urls:
+        return {}
+    # Not a `with` block — same reason as research_all_panelists: shutdown(wait=True)
+    # on context-exit would block on a straggler thread even after it's already been
+    # given up on below.
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(urls))
+    futures = {url: executor.submit(lookup, url) for url in urls}
+    results = {}
+    for url, future in futures.items():
+        try:
+            results[url] = future.result(timeout=_TITLE_FETCH_TIMEOUT_SECONDS + 2)
+        except Exception as exc:
+            logger.debug("linkedin_research: lookup failed for %s — %s", url, exc)
+            results[url] = failed(url)
+    executor.shutdown(wait=False, cancel_futures=True)
+    return results
+
+
+def _locate_candidates(
+    candidates: list[tuple[str, str, str]],
+) -> list[tuple[str, str, str, str]]:
+    """Turn (raw_title, url, domain) candidates into (raw_title, original_url,
+    published_url, domain), swapping each redirect link for its destination and
+    dropping one with no destination (Spec 042 amendment 2026-11-30 FR-033 to
+    FR-035).
+    """
+    destinations = _lookup_in_parallel(
+        [url for _, url, _ in candidates if _is_redirect_link(url)],
+        _resolve_redirect_link,
+        lambda url: None,
+    )
+    located: list[tuple[str, str, str, str]] = []
+    for raw_title, url, domain in candidates:
+        published = url
+        if _is_redirect_link(url):
+            published = destinations.get(url)
+            if published is None:
+                logger.warning(
+                    "linkedin_research: dropping redirect link with no destination"
+                    " — %s",
+                    url,
+                )
+                continue
+            # Gemini's raw title is only a site name, never a page title
+            raw_title, domain = "", _domain_from_url(published)
+        located.append((raw_title, url, published, domain))
+    return located
+
+
 def _resolve_sources(
     candidates: list[tuple[str, str, str]],
     provider_titles: dict[str, str],
@@ -441,34 +555,20 @@ def _resolve_sources(
     humanised URL-path slug, then a title the source's own provider supplied
     in the same research call — dropping any source for which nothing along
     that chain is descriptive (FR-011), logged at DEBUG (FR-012), never
-    raising. Live fetches run in parallel so total added latency stays low
-    regardless of source count (unchanged from Spec 043 FR-003).
+    raising. Redirect links are first replaced by their destinations. Live
+    fetches run in parallel so total added latency stays low regardless of
+    source count (unchanged from Spec 043 FR-003).
     """
-    if not candidates:
-        return []
+    located = _locate_candidates(candidates)
     fetch_results: dict[str, tuple[str | None, str]] = {}
     if do_fetch:
-        # Not a `with` block — same reason as research_all_panelists (Spec 042
-        # amendment 2026-09-15 FR-032): shutdown(wait=True) on context-exit would
-        # block on a straggler fetch thread even after it's already been given up
-        # on below.
-        executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(candidates))
-        futures = {
-            url: executor.submit(_fetch_page_title, url) for _, url, _ in candidates
-        }
-        for url, future in futures.items():
-            try:
-                fetch_results[url] = future.result(
-                    timeout=_TITLE_FETCH_TIMEOUT_SECONDS + 2
-                )
-            except Exception as exc:
-                logger.debug(
-                    "linkedin_research: title fetch failed for %s — %s", url, exc
-                )
-                fetch_results[url] = (None, url)
-        executor.shutdown(wait=False, cancel_futures=True)
+        fetch_results = _lookup_in_parallel(
+            list(dict.fromkeys(published for _, _, published, _ in located)),
+            _fetch_page_title,
+            lambda url: (None, url),
+        )
     resolved: list[ResearchSource] = []
-    for raw_title, url, domain in candidates:
+    for raw_title, original_url, url, domain in located:
         # Step 1: the candidate's own raw title (Claude's real citation title,
         # or a provider's bare-domain seed which never passes this check).
         if _is_descriptive_title(raw_title, domain):
@@ -486,20 +586,15 @@ def _resolve_sources(
                 )
                 continue
         # Step 3: a humanised URL-path slug, on the fetch-resolved
-        # destination URL when one was reached (FR-014), else the original —
-        # skipped entirely when neither happened and the URL is still
-        # Gemini's own opaque redirect-wrapper path (never real content).
-        slug_title = (
-            None
-            if _is_unresolved_redirect_wrapper(url, slug_url)
-            else _humanize_slug(slug_url)
-        )
+        # destination URL when one was reached (FR-014), else the published one.
+        slug_title = _humanize_slug(slug_url)
         if _is_descriptive_title(slug_title, domain):
             resolved.append(ResearchSource(title=f"{domain} - {slug_title}", url=url))
             continue
         # Step 4: the source's own originating provider's same-call title,
-        # matched strictly by URL (FR-008) — never introduces a new source.
-        provider_title = provider_titles.get(url)
+        # matched strictly by the URL the provider used (FR-008) — never
+        # introduces a new source.
+        provider_title = provider_titles.get(original_url)
         if _is_descriptive_title(provider_title, domain):
             resolved.append(
                 ResearchSource(title=f"{domain} - {provider_title}", url=url)
@@ -509,7 +604,11 @@ def _resolve_sources(
         logger.debug(
             "linkedin_research: dropping source with no descriptive title — %s", url
         )
-    return resolved
+    # Two links to one page are listed once, whichever of them could title it
+    unique: dict[str, ResearchSource] = {}
+    for source in resolved:
+        unique.setdefault(source.url, source)
+    return list(unique.values())
 
 
 def _research_gemini(
@@ -1002,7 +1101,7 @@ def research_all_panelists(
         telemetries.append(classification_tel)
         _save_classified_domains(new_verdicts)
         cache.update(new_verdicts)
-    for digest in digests:
+    for provider, digest in zip(primaries, digests):
         if digest is None:
             continue
         kept: list[ResearchSource] = []
@@ -1023,6 +1122,12 @@ def research_all_panelists(
                 continue
             kept.append(source)
         digest.sources = kept
+        if not kept:
+            logger.warning(
+                "linkedin_research: %s returned findings but none of its sources"
+                " survived",
+                provider.model_id,
+            )
     return digests, telemetries
 
 
@@ -1284,6 +1389,8 @@ def _assemble_report(
     sources: list[ResearchSource],
     telemetry: RunTelemetry,
     topic: str,
+    *,
+    researchers: list[str],
 ) -> str:
     """Neutral, unbranded assembly for research_only mode (Spec 046 FR-005).
 
@@ -1311,12 +1418,16 @@ def _assemble_report(
         parts.append(body.strip())
     if sources_section:
         parts.append(sources_section)
-    parts.append(f"{metrics_line}\n\n{_DISCLOSURE}")
+    parts.append(f"{metrics_line}\n\n{_build_disclosure(researchers)}")
     return "\n\n".join(parts)
 
 
 def _assemble_article(
-    sections: dict[str, str], sources: list[ResearchSource], telemetry: RunTelemetry
+    sections: dict[str, str],
+    sources: list[ResearchSource],
+    telemetry: RunTelemetry,
+    *,
+    researchers: list[str],
 ) -> str:
     title = sections.get("TITLE", "Gata's Panel Weighs In")
     summary = sections.get("EXECUTIVE_SUMMARY", "").strip()
@@ -1342,7 +1453,8 @@ def _assemble_article(
         f"*Pipeline Execution Metrics - Total Time: {duration:.1f}s"
         f" | Total Cost: ${cost:.4f}*"
     )
-    s5 = f"{_SECTION_4_BODY.rstrip()}\n\n{metrics_line}\n\n{_DISCLOSURE}"
+    disclosure = _build_disclosure(researchers)
+    s5 = f"{_SECTION_4_BODY.rstrip()}\n\n{metrics_line}\n\n{disclosure}"
     parts = [s1]
     if summary_section:
         parts.append(summary_section)
@@ -1456,10 +1568,18 @@ def generate_linkedin_post(
     )
     sections["EXECUTIVE_SUMMARY"] = new_summary
     sections["BODY"] = new_body
+    if not final_sources:
+        logger.warning(
+            "linkedin_post: the article has no Sources section — no research source"
+            " survived or was cited"
+        )
+    researchers = _researcher_names(digests, panelist_providers)
     article_md = (
-        _assemble_article(sections, final_sources, telemetry)
+        _assemble_article(sections, final_sources, telemetry, researchers=researchers)
         if branded
-        else _assemble_report(sections, final_sources, telemetry, topic)
+        else _assemble_report(
+            sections, final_sources, telemetry, topic, researchers=researchers
+        )
     )
     notification_txt = sections.get("NOTIFICATION", "")
     return article_md, notification_txt

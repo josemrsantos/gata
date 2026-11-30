@@ -178,15 +178,15 @@ def test_generate_computes_correct_cost_for_grok4_3():
     assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
 
 
-def test_generate_computes_correct_cost_for_grok_build_0_1():
-    # grok-build-0.1 is the cheapest genuinely-live Grok model (confirmed, does not
-    # redirect) — used as the new default panelist; rate is $1.00/$2.00 per million.
-    provider = GrokProvider("grok-build-0.1")
+def test_generate_computes_correct_cost_for_the_grok_panelist():
+    # The default Grok panelist must report a real cost ($1.25/$2.50 per million),
+    # otherwise every run would show its spend as $0.00.
+    provider = GrokProvider("grok-4.20-0309-non-reasoning")
     fake_resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
     with patch("llm.grok._get_client") as mock_client_fn:
         mock_client_fn.return_value.chat.completions.create.return_value = fake_resp
         _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 3.00) < 0.001  # $1.00 input + $2.00 output
+    assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
 
 
 def test_generate_cost_defaults_to_zero_for_unknown_model():
@@ -205,13 +205,13 @@ def test_generate_cost_defaults_to_zero_for_unknown_model():
 
 
 def test_cost_table_covers_all_expected_models():
-    # _COST_PER_M must include the three genuinely-live models (spec 039) plus the
+    # _COST_PER_M must include the genuinely-live default models plus the
     # four retired grok-3 variants, kept as priced aliases at the grok-4.3 rate they
     # now actually bill, so a leftover custom providers.yaml still gets a real cost.
     expected = {
         "grok-4.5",
         "grok-4.3",
-        "grok-build-0.1",
+        "grok-4.20-0309-non-reasoning",
         "grok-3",
         "grok-3-mini",
         "grok-3-fast",
@@ -278,12 +278,12 @@ def test_grok_provider_failure_falls_through_to_next_provider():
 
 def test_cost_table_has_newer_grok_models_at_published_rates():
     # grok-4.6 and grok-4.7 are current xAI models priced $2.00/$6.00 per MTok;
-    # the existing rows for 4.5, 4.3 and build-0.1 must keep their published rates.
+    # 4.5 and 4.3 keep their published rates, and the retired build-0.1 row is gone.
     assert _COST_PER_M["grok-4.6"] == (2.00, 6.00)
     assert _COST_PER_M["grok-4.7"] == (2.00, 6.00)
     assert _COST_PER_M["grok-4.5"] == (2.00, 6.00)
     assert _COST_PER_M["grok-4.3"] == (1.25, 2.50)
-    assert _COST_PER_M["grok-build-0.1"] == (1.00, 2.00)
+    assert "grok-build-0.1" not in _COST_PER_M
 
 
 def test_generate_reports_the_finish_reason_in_token_usage():

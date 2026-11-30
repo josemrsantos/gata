@@ -214,7 +214,7 @@ CHANGELOG entry). Adding any of these to `TODO.md` needs the project lead's appr
 | after 2026-10-15 | Re-check `claude-haiku-4-5-20251001` (earliest retirement date; no successor exists today) |
 | after 2026-11-24 | Remove the `claude-opus-4-5-20251101` / `claude-opus-4-5` price rows |
 | after 2026-11-30 | Remove the `claude-sonnet-4-5-20250929` / `claude-sonnet-4-5` price rows |
-| after 2026-12-31 | Update `gemini-3.8-flash` in `llm/gemini.py` to $1.50 / $7.50 (promotion ends) |
+| after 2026-12-31 | Update `gemini-3.8-flash` and its alias `gemini-2.5-pro` in `llm/gemini.py` to $1.50 / $7.50 (promotion ends) |
 | next refresh | Re-test the three `-preview` / 2.5 image names; drop their price rows once they stop answering |
 
 ## 9. Amendment A — thinking-block measurements (2026-10-04, about $0.60 of real calls)
@@ -252,3 +252,41 @@ only `text` blocks (so it cannot hit the thinking-block crash) and calls the cli
 71–89 tokens at default and 0 at low. All four calls stopped at `max_tokens` regardless of
 effort, so that truncation is an older, separate limit (not caused by thinking) and is not
 changed here.
+
+## 10. Amendment B — verification before planning (2026-11-30)
+
+| Claim | Source | Result |
+|---|---|---|
+| `grok-build-0.1` retired | xAI `GET /v1/language-models`; docs.x.ai release notes | Absent from the list; "reached end of life on November 19, 2026" |
+| `grok-4.20-0309-non-reasoning` price | Same API | $1.25 / $2.50 per MTok, doubling above 200k prompt tokens; same as `grok-4.3`; nothing cheaper listed |
+| Retirement dates for 4.20 / 4.3 | docs.x.ai models and release notes | None published |
+| Gemini 2.5 routing | Google deprecations page | From 2026-12-01: Flash → `gemini-3.5-flash-lite`, Pro → `gemini-3.8-flash` |
+| Prices | Google pricing page | 3.5 Flash-Lite $0.30 / $2.50; 3.8 Flash $0.75 / $3.75 to 2026-12-31, then $1.50 / $7.50 |
+| Test baseline | `pytest tests -q`, `ruff check .` | 884 passed; ruff clean |
+
+**Not verified yet** (live checks in implementation): that each replacement answers a
+realistic prompt within budget; Grok web research on the 4.20 model; Gemini grounding on
+3.5 Flash-Lite. In October `gemini-3.8-flash` returned empty text at a 16-token budget
+because thinking used it, so budgets are checked with real prompts.
+
+### Live results (2026-11-30; T055, T056, T071, T072)
+
+| Check | Result |
+|---|---|
+| Satirist panelist, `grok-4.20-0309-non-reasoning` (2048 budget) | usable reply, stop, 274 output tokens |
+| Satirist panelist, `gemini-3.5-flash-lite` (2048 budget) | usable reply, STOP, 420 |
+| Satirist aggregator, `gemini-3.8-flash` | `PICK: 2` and a usable concept, STOP, 425 |
+| Image evaluator, `gemini-3.8-flash` | parsed verdict |
+| Domain classification, `gemini-3.5-flash-lite`, 40 domains (2000 budget) | 40/40 classified, STOP, 362 |
+| Research, Grok replacement | summary and 4 sources, 40,161 input tokens, about $0.05 |
+| Research, `gemini-3.5-flash-lite` | summary and 6 sources (redirect links, before the fix) |
+| End-to-end `pipeline.py --linkedin-post --image-prompt-only` | exit 0, 141 s, $0.346; no model-not-found warning (SC-010); each model answered its own panel seat |
+| Sources in that run (SC-025) | Gemini: 6 resolved, 1 kept under its destination (`docs.litellm.ai`), the rest excluded by destination verdicts; no link dropped as unresolved; no redirect host in any record |
+| Disclosure in that run | "three AI models (Claude, Gemini, and Grok)", matching the research record |
+
+Spend for the stage: about $0.41 at list prices (cap $2.00); thinking tokens and any
+search-tool fees are not counted.
+
+**Observed, outside this amendment**: `llm/gemini.py` and `_research_gemini` cost only
+`candidates_token_count`; Google bills thinking tokens as output, so Gemini costs are
+likely under-reported. Not changed here.

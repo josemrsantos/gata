@@ -4,6 +4,7 @@ import threading
 from unittest.mock import MagicMock, patch
 
 import httpx
+import pytest
 
 from agents import agent_linkedin_post as alp
 from core.types import (
@@ -502,60 +503,7 @@ def test_split_source_titles_block_ignores_malformed_lines():
     assert titles == {"https://a.com/1": "Good title"}
 
 
-# -- _is_unresolved_redirect_wrapper (Spec 044 — live-confirmed fix) --
-
-
-def test_is_unresolved_redirect_wrapper_true_when_fetch_never_left_the_wrapper():
-    # Regression: confirmed live that when a fetch through Gemini's grounding
-    # redirect host fails before any redirect resolves, _fetch_page_title
-    # correctly returns the original wrapper URL unchanged (FR-014's "best
-    # effort" case) — this must be recognised so slug humanisation never
-    # runs on that URL's own opaque base64 path.
-    wrapper_url = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AB12"
-    assert alp._is_unresolved_redirect_wrapper(wrapper_url, wrapper_url) is True
-
-
-def test_is_unresolved_redirect_wrapper_false_once_a_redirect_resolved():
-    # Once the fetch actually followed the redirect to a real destination
-    # (even if that destination then failed), slug humanisation should run
-    # on the real destination — not be blocked by this check.
-    wrapper_url = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AB12"
-    real_destination = "https://real-site.com/a-real-article-title"
-    assert alp._is_unresolved_redirect_wrapper(wrapper_url, real_destination) is False
-
-
-def test_is_unresolved_redirect_wrapper_false_for_ordinary_direct_urls():
-    # Grok's URLs are direct, not redirects — an unresolved fetch on a
-    # direct URL must still be eligible for slug humanisation on that URL.
-    direct_url = "https://example.com/a-real-article-title"
-    assert alp._is_unresolved_redirect_wrapper(direct_url, direct_url) is False
-
-
 # -- _resolve_sources (Spec 044 — the shared title-resolution chain) --
-
-
-def test_resolve_sources_skips_slug_on_unresolved_redirect_wrapper():
-    # Regression (live-confirmed): a fetch failure that never escapes
-    # Gemini's grounding-redirect host must not publish that host's own
-    # opaque path as a "humanised" title — it must fall through to the
-    # provider-supplied title instead.
-    wrapper_url = (
-        "https://vertexaisearch.cloud.google.com/grounding-api-redirect/"
-        "AUZIYQGt-oxwjHMrxbxvz3sRpHLSjVkRPc1C5cuFhWBlpdPey6-real-long-token"
-    )
-    candidates = [("real-site.com", wrapper_url, "real-site.com")]
-    provider_titles = {wrapper_url: "A real descriptive title from the provider"}
-    with patch(
-        "agents.agent_linkedin_post._fetch_page_title",
-        return_value=(None, wrapper_url),
-    ):
-        resolved = alp._resolve_sources(candidates, provider_titles, do_fetch=True)
-    assert resolved == [
-        ResearchSource(
-            title="real-site.com - A real descriptive title from the provider",
-            url=wrapper_url,
-        )
-    ]
 
 
 def test_resolve_sources_uses_descriptive_raw_candidate_without_fetching():
@@ -1605,7 +1553,9 @@ def test_domain_classification_panel_gets_its_own_format_reminder():
 
 def test_assemble_article_includes_disclosure_and_omits_empty_sources():
     sections = {"TITLE": "T", "BODY": "Body text.", "COMMENT": "Question?"}
-    article = alp._assemble_article(sections, [], RunTelemetry())
+    article = alp._assemble_article(
+        sections, [], RunTelemetry(), researchers=["Claude"]
+    )
     assert "independently researched" in article
     assert "## Sources" not in article
 
@@ -1613,7 +1563,9 @@ def test_assemble_article_includes_disclosure_and_omits_empty_sources():
 def test_assemble_article_includes_sources_section_when_present():
     sections = {"TITLE": "T", "BODY": "Body text.", "COMMENT": "Question?"}
     sources = [ResearchSource(title="A", url="https://x.com/1")]
-    article = alp._assemble_article(sections, sources, RunTelemetry())
+    article = alp._assemble_article(
+        sections, sources, RunTelemetry(), researchers=["Claude"]
+    )
     assert "## Sources" in article
     assert "https://x.com/1" in article
 
@@ -1627,7 +1579,9 @@ def test_assemble_article_places_executive_summary_after_title_before_body():
         "BODY": "Body text.",
         "COMMENT": "Question?",
     }
-    article = alp._assemble_article(sections, [], RunTelemetry())
+    article = alp._assemble_article(
+        sections, [], RunTelemetry(), researchers=["Claude"]
+    )
     assert article.index("## Executive Summary") > article.index("# T")
     assert article.index("The short version") > article.index("## Executive Summary")
     assert article.index("Body text.") > article.index("The short version")
@@ -1636,7 +1590,9 @@ def test_assemble_article_places_executive_summary_after_title_before_body():
 def test_assemble_article_omits_executive_summary_heading_when_absent():
     # SC-009: no EXECUTIVE_SUMMARY key at all must not publish a blank heading.
     sections = {"TITLE": "T", "BODY": "Body text.", "COMMENT": "Question?"}
-    article = alp._assemble_article(sections, [], RunTelemetry())
+    article = alp._assemble_article(
+        sections, [], RunTelemetry(), researchers=["Claude"]
+    )
     assert "## Executive Summary" not in article
 
 
@@ -1649,7 +1605,9 @@ def test_assemble_article_omits_executive_summary_heading_when_blank():
         "BODY": "Body text.",
         "COMMENT": "Question?",
     }
-    article = alp._assemble_article(sections, [], RunTelemetry())
+    article = alp._assemble_article(
+        sections, [], RunTelemetry(), researchers=["Claude"]
+    )
     assert "## Executive Summary" not in article
 
 
@@ -1658,7 +1616,7 @@ def test_assemble_article_moves_metrics_and_disclosure_to_behind_the_scenes():
     # Behind the Scenes section, at the bottom, not near the top of the article.
     sections = {"TITLE": "T", "BODY": "Body text.", "COMMENT": "Question?"}
     telemetry = RunTelemetry()
-    article = alp._assemble_article(sections, [], telemetry)
+    article = alp._assemble_article(sections, [], telemetry, researchers=["Claude"])
     behind_scenes_index = article.index("Behind the Scenes")
     assert article.index("Pipeline Execution Metrics") > behind_scenes_index
     assert article.index("independently researched") > behind_scenes_index
@@ -1674,7 +1632,9 @@ def test_assemble_article_metrics_and_disclosure_no_longer_lead_the_article():
         "BODY": "Body text.",
         "COMMENT": "Question?",
     }
-    article = alp._assemble_article(sections, [], RunTelemetry())
+    article = alp._assemble_article(
+        sections, [], RunTelemetry(), researchers=["Claude"]
+    )
     assert article.index("Summary text.") < article.index("Pipeline Execution Metrics")
     assert article.index("Body text.") < article.index("independently researched")
 
@@ -1689,7 +1649,9 @@ def test_assemble_article_full_section_order():
         "COMMENT": "Question?",
     }
     sources = [ResearchSource(title="A", url="https://x.com/1")]
-    article = alp._assemble_article(sections, sources, RunTelemetry())
+    article = alp._assemble_article(
+        sections, sources, RunTelemetry(), researchers=["Claude"]
+    )
     indices = [
         article.index("# T"),
         article.index("## Executive Summary"),
@@ -1709,14 +1671,18 @@ def test_assemble_report_neutral_title_fallback_when_title_empty():
     # FR-005: an empty writer TITLE must fall back to a neutral title, never
     # the Gata-branded "Gata's Panel Weighs In" default used by branded mode.
     sections = {"BODY": "Body text."}
-    report = alp._assemble_report(sections, [], RunTelemetry(), "Some Topic")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "Some Topic", researchers=["Claude"]
+    )
     assert "# Research Report: Some Topic" in report
 
 
 def test_assemble_report_uses_writer_title_when_present():
     # A real writer-supplied title must still win over the neutral fallback.
     sections = {"TITLE": "A Real Title", "BODY": "Body text."}
-    report = alp._assemble_report(sections, [], RunTelemetry(), "Some Topic")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "Some Topic", researchers=["Claude"]
+    )
     assert "# A Real Title" in report
 
 
@@ -1724,7 +1690,9 @@ def test_assemble_report_omits_gata_branding():
     # FR-005: "fully neutral" means no Gata references, no closing/subscribe
     # block, and no "Behind the Scenes" tech-stack promo at all.
     sections = {"TITLE": "T", "BODY": "Body text.", "COMMENT": "Question?"}
-    report = alp._assemble_report(sections, [], RunTelemetry(), "T")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "T", researchers=["Claude"]
+    )
     assert "Gata" not in report
     assert "gata.the.reporter" not in report
     assert "Behind the Scenes" not in report
@@ -1734,7 +1702,9 @@ def test_assemble_report_keeps_metrics_and_disclosure():
     # FR-005: the factual metrics line and AI-authorship disclosure are
     # informational, not promotional — they stay even in neutral mode.
     sections = {"TITLE": "T", "BODY": "Body text."}
-    report = alp._assemble_report(sections, [], RunTelemetry(), "T")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "T", researchers=["Claude"]
+    )
     assert "Pipeline Execution Metrics" in report
     assert "independently researched" in report
 
@@ -1744,7 +1714,9 @@ def test_assemble_report_includes_sources_section_when_present():
     # less credible, not more neutral.
     sections = {"TITLE": "T", "BODY": "Body text."}
     sources = [ResearchSource(title="A", url="https://x.com/1")]
-    report = alp._assemble_report(sections, sources, RunTelemetry(), "T")
+    report = alp._assemble_report(
+        sections, sources, RunTelemetry(), "T", researchers=["Claude"]
+    )
     assert "## Sources" in report
     assert "https://x.com/1" in report
 
@@ -1753,7 +1725,9 @@ def test_assemble_report_omits_sources_heading_when_empty():
     # An empty source list must not publish a blank Sources heading, same
     # discipline as the branded assembly path.
     sections = {"TITLE": "T", "BODY": "Body text."}
-    report = alp._assemble_report(sections, [], RunTelemetry(), "T")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "T", researchers=["Claude"]
+    )
     assert "## Sources" not in report
 
 
@@ -1765,7 +1739,9 @@ def test_assemble_report_places_executive_summary_after_title_before_body():
         "EXECUTIVE_SUMMARY": "The short version of the whole argument.",
         "BODY": "Body text.",
     }
-    report = alp._assemble_report(sections, [], RunTelemetry(), "T")
+    report = alp._assemble_report(
+        sections, [], RunTelemetry(), "T", researchers=["Claude"]
+    )
     assert report.index("## Executive Summary") > report.index("# T")
     assert report.index("The short version") > report.index("## Executive Summary")
     assert report.index("Body text.") > report.index("The short version")
@@ -2054,3 +2030,338 @@ def test_a_failing_checkpoint_write_never_breaks_the_run(tmp_path):
             checkpoint_dir=blocker / "sub",
         )
     assert article == ""
+
+
+# ---------------------------------------------------------------------------
+# Spec 042 amendment 2026-11-30: Gemini redirect links and an accurate disclosure
+# ---------------------------------------------------------------------------
+
+_WRAPPER = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AB12"
+_WRAPPER_2 = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/CD34"
+_DESTINATION = "https://blog.redis.io/llm-router-architecture-best-practices/"
+
+
+def _redirect_response(status: int, location: str | None = None) -> httpx.Response:
+    headers = {"location": location} if location else {}
+    return httpx.Response(status, headers=headers)
+
+
+def test_resolve_redirect_link_returns_the_declared_destination_without_following():
+    # FR-035: the destination is read from Google's own redirect, without visiting
+    # the destination, so a slow or bot-gated site cannot hide its address.
+    with patch(
+        "agents.agent_linkedin_post.httpx.get",
+        return_value=_redirect_response(302, _DESTINATION),
+    ) as mock_get:
+        assert alp._resolve_redirect_link(_WRAPPER) == _DESTINATION
+    assert mock_get.call_args.kwargs["follow_redirects"] is False
+    assert mock_get.call_args.kwargs["timeout"] == alp._TITLE_FETCH_TIMEOUT_SECONDS
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _redirect_response(200),
+        _redirect_response(302),
+        _redirect_response(302, _WRAPPER_2),
+        _redirect_response(302, "/relative/path"),
+        _redirect_response(302, "ftp://files.example/a"),
+        _redirect_response(404, _DESTINATION),
+    ],
+)
+def test_resolve_redirect_link_rejects_replies_without_a_usable_destination(response):
+    # FR-035: anything but a redirect to an outside web address means the
+    # destination is unknown, so the link must not be published.
+    with patch("agents.agent_linkedin_post.httpx.get", return_value=response):
+        assert alp._resolve_redirect_link(_WRAPPER) is None
+
+
+def test_resolve_redirect_link_never_raises_on_a_network_error():
+    # A network failure while resolving must cost one source, not the whole run.
+    with patch(
+        "agents.agent_linkedin_post.httpx.get", side_effect=httpx.ConnectError("down")
+    ):
+        assert alp._resolve_redirect_link(_WRAPPER) is None
+
+
+def _resolve_wrappers(destinations, candidates, titles=None, fetched=None):
+    with (
+        patch(
+            "agents.agent_linkedin_post._resolve_redirect_link",
+            side_effect=destinations.get,
+        ),
+        patch(
+            "agents.agent_linkedin_post._fetch_page_title",
+            side_effect=lambda url: (fetched, url),
+        ),
+    ):
+        return alp._resolve_sources(candidates, titles or {}, do_fetch=True)
+
+
+def test_resolve_sources_publishes_the_destination_address_and_domain():
+    # FR-034: readers must see the real website, both in the link and the title.
+    resolved = _resolve_wrappers(
+        {_WRAPPER: _DESTINATION},
+        [("redis.io", _WRAPPER, "redis.io")],
+        fetched="Router architecture best practices",
+    )
+    assert resolved == [
+        ResearchSource(
+            title="blog.redis.io - Router architecture best practices",
+            url=_DESTINATION,
+        )
+    ]
+
+
+def test_resolve_sources_never_uses_the_gemini_site_name_as_a_title():
+    # Gemini supplies a bare site name ("redis.io"); on a subdomain it would look
+    # descriptive and be published as the title, so it must be ignored.
+    resolved = _resolve_wrappers(
+        {_WRAPPER: _DESTINATION}, [("redis.io", _WRAPPER, "redis.io")]
+    )
+    assert resolved[0].title == "blog.redis.io - Llm router architecture best practices"
+
+
+def test_resolve_sources_matches_the_provider_title_on_the_original_link():
+    # Gemini lists its own titles against the redirect link, so that match must
+    # still work after the published address changes.
+    destination = "https://sciencedirect.com/science/pii/S2666799123000436"
+    resolved = _resolve_wrappers(
+        {_WRAPPER: destination},
+        [("sciencedirect.com", _WRAPPER, "sciencedirect.com")],
+        titles={_WRAPPER: "A peer-reviewed study on routing"},
+    )
+    assert resolved == [
+        ResearchSource(
+            title="sciencedirect.com - A peer-reviewed study on routing",
+            url=destination,
+        )
+    ]
+
+
+def test_resolve_sources_drops_and_logs_an_unresolved_redirect_link(caplog):
+    # FR-035: a link whose destination is unknown cannot be judged, so it is
+    # dropped even when the provider offered a title for it, and the log says so.
+    with caplog.at_level(logging.WARNING):
+        resolved = _resolve_wrappers(
+            {},
+            [("redis.io", _WRAPPER, "redis.io")],
+            titles={_WRAPPER: "A real descriptive title from the provider"},
+        )
+    assert resolved == []
+    assert _WRAPPER in caplog.text
+
+
+def test_resolve_sources_keeps_a_destination_that_will_not_serve_its_title():
+    # A destination that refuses or fails the title fetch is still a known address,
+    # so the source survives with a title taken from its path.
+    resolved = _resolve_wrappers(
+        {_WRAPPER: _DESTINATION}, [("redis.io", _WRAPPER, "redis.io")]
+    )
+    assert [s.url for s in resolved] == [_DESTINATION]
+
+
+def test_resolve_sources_lists_one_destination_once():
+    # FR-034: two redirect links to the same page must not appear as two sources.
+    resolved = _resolve_wrappers(
+        {_WRAPPER: _DESTINATION, _WRAPPER_2: _DESTINATION},
+        [("redis.io", _WRAPPER, "redis.io"), ("redis.io", _WRAPPER_2, "redis.io")],
+    )
+    assert len(resolved) == 1
+
+
+def test_resolve_sources_uses_any_duplicate_link_that_can_title_the_page():
+    # Merging duplicates must not lose the page when only the second redirect link
+    # carries a usable provider title.
+    destination = "https://sciencedirect.com/science/pii/S2666799123000436"
+    resolved = _resolve_wrappers(
+        {_WRAPPER: destination, _WRAPPER_2: destination},
+        [
+            ("sciencedirect.com", _WRAPPER, "sciencedirect.com"),
+            ("sciencedirect.com", _WRAPPER_2, "sciencedirect.com"),
+        ],
+        titles={_WRAPPER_2: "A peer-reviewed study on routing"},
+    )
+    assert [s.url for s in resolved] == [destination]
+
+
+def test_resolve_sources_does_not_resolve_ordinary_links():
+    # Claude and Grok links are already real addresses and must be left alone.
+    url = "https://x.com/a"
+    with (
+        patch("agents.agent_linkedin_post._resolve_redirect_link") as mock_resolve,
+        patch(
+            "agents.agent_linkedin_post._fetch_page_title",
+            return_value=("Fetched Title", url),
+        ),
+    ):
+        resolved = alp._resolve_sources([("x.com", url, "x.com")], {}, do_fetch=True)
+    mock_resolve.assert_not_called()
+    assert [s.url for s in resolved] == [url]
+
+
+def _run_research_with_cache(tmp_path, monkeypatch, destination_reliability):
+    monkeypatch.setattr(alp, "_DOMAIN_CACHE_PATH", str(tmp_path / "cache.duckdb"))
+    # The verdict that silently excluded every Gemini source since 2026-08-29.
+    cached = {alp._GROUNDING_REDIRECT_HOST: {"paywalled": False, "reliability": "low"}}
+    if destination_reliability:
+        cached["blog.redis.io"] = {
+            "paywalled": False,
+            "reliability": destination_reliability,
+        }
+    alp._save_classified_domains(cached)
+    sources = _resolve_wrappers(
+        {_WRAPPER: _DESTINATION}, [("redis.io", _WRAPPER, "redis.io")]
+    )
+    with (
+        patch(
+            "agents.agent_linkedin_post._research_for_provider",
+            side_effect=lambda *args: (
+                ResearchDigest(summary="s", sources=list(sources)),
+                None,
+                1.0,
+            ),
+        ),
+        patch(
+            "agents.agent_linkedin_post._classify_domains_panel",
+            return_value=(
+                {},
+                AgentTelemetry(agent_name="c", duration_seconds=0, iterations=0),
+            ),
+        ) as mock_classify,
+    ):
+        digests, _ = alp.research_all_panelists(
+            _panelist_providers(), "Topic", None, [_provider("agg")]
+        )
+    return digests, mock_classify
+
+
+def test_redirected_source_survives_a_low_verdict_cached_for_the_redirect_host(
+    tmp_path, monkeypatch
+):
+    # SC-022: the cached verdict on Google's redirect host must have no effect on a
+    # source whose real website is acceptable.
+    digests, mock_classify = _run_research_with_cache(tmp_path, monkeypatch, "high")
+    mock_classify.assert_not_called()
+    assert [s.url for s in digests[0].sources] == [_DESTINATION]
+
+
+def test_redirected_source_is_excluded_by_its_destination_verdict(
+    tmp_path, monkeypatch, caplog
+):
+    # SC-023: a poor destination site is still excluded, and the warning names it.
+    with caplog.at_level(logging.WARNING):
+        digests, _ = _run_research_with_cache(tmp_path, monkeypatch, "low")
+    assert digests[0].sources == []
+    assert "(blog.redis.io)" in caplog.text
+
+
+def test_only_the_destination_domain_is_sent_for_classification(tmp_path, monkeypatch):
+    # FR-036: the redirect host is never a source domain, so the panel is asked only
+    # about the real website.
+    _, mock_classify = _run_research_with_cache(tmp_path, monkeypatch, None)
+    assert mock_classify.call_args.args[0] == ["blog.redis.io"]
+
+
+@pytest.mark.parametrize(
+    "researchers,expected",
+    [
+        (["Claude"], "one AI model (Claude), which performed its own web search"),
+        (
+            ["Claude", "Gemini"],
+            "two AI models (Claude and Gemini), each performing its own web search",
+        ),
+        (
+            ["Claude", "Gemini", "Grok"],
+            "three AI models (Claude, Gemini, and Grok), each performing its own"
+            " web search",
+        ),
+    ],
+)
+def test_disclosure_counts_and_names_the_researchers(researchers, expected):
+    # FR-037/SC-024: the published claim must match who actually researched, and
+    # must not say the researching panel and the drafting panel were the same.
+    disclosure = alp._build_disclosure(researchers)
+    assert expected in disclosure
+    assert "same panel" not in disclosure
+    assert "No human wrote this article's text." in disclosure
+
+
+def _generate_with(model_ids, digests, branded=True):
+    providers = [[_provider(model_id)] for model_id in model_ids]
+    sections = {"TITLE": "T", "BODY": "Body citing [1].", "COMMENT": "Q?"}
+    done = AgentTelemetry(agent_name="x", duration_seconds=0, iterations=1)
+    with (
+        patch(
+            "agents.agent_linkedin_post.research_all_panelists",
+            return_value=(digests, []),
+        ),
+        patch(
+            "agents.agent_linkedin_post._plan_angles",
+            return_value=("ANGLE: A\nFOCUS: b", done),
+        ),
+        patch(
+            "agents.agent_linkedin_post._write_article",
+            return_value=(dict(sections), done),
+        ),
+    ):
+        article, _ = alp.generate_linkedin_post(
+            BRIEF,
+            "Topic",
+            RunTelemetry(),
+            providers,
+            [_provider("agg")],
+            branded=branded,
+        )
+    return article
+
+
+@pytest.mark.parametrize("branded", [True, False])
+def test_article_names_only_the_seats_that_returned_findings(branded):
+    # FR-037: a failed researcher (Grok here) is not claimed, while one whose
+    # sources were all lost (Gemini) still shaped the article and is named.
+    digests = [
+        ResearchDigest(
+            summary="a", sources=[ResearchSource(title="A", url="https://x.com/1")]
+        ),
+        None,
+        ResearchDigest(summary="c", sources=[]),
+    ]
+    article = _generate_with(
+        ["claude-sonnet-5-5", "grok-4.3", "gemini-3.5-flash-lite"], digests, branded
+    )
+    assert "two AI models (Claude and Gemini)" in article
+
+
+def test_article_names_a_provider_once_when_it_holds_two_seats():
+    # Two seats on the same provider are one provider's research, not two.
+    digest = ResearchDigest(summary="a", sources=[])
+    article = _generate_with(
+        ["gemini-3.5-flash-lite", "claude-sonnet-5-5", "gemini-3.8-flash"],
+        [digest, digest, digest],
+    )
+    assert "two AI models (Claude and Gemini)" in article
+
+
+def test_warns_when_a_researcher_keeps_no_source(caplog):
+    # FR-038: losing every source of one researcher went unnoticed for weeks, so it
+    # must be visible in the run log.
+    with (
+        patch(
+            "agents.agent_linkedin_post._research_for_provider",
+            return_value=(ResearchDigest(summary="s", sources=[]), None, 1.0),
+        ),
+        caplog.at_level(logging.WARNING),
+    ):
+        alp.research_all_panelists(
+            _panelist_providers(), "Topic", None, [_provider("agg")]
+        )
+    assert "model-a returned findings but none of its sources survived" in caplog.text
+
+
+def test_warns_when_the_article_has_no_sources_section(caplog):
+    # FR-038: an article published without any source must be flagged to the operator.
+    digest = ResearchDigest(summary="a", sources=[])
+    with caplog.at_level(logging.WARNING):
+        _generate_with(["claude-x", "grok-y", "gemini-z"], [digest, None, None])
+    assert "no Sources section" in caplog.text

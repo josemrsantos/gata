@@ -29,6 +29,10 @@ _NOT_DEFAULTS = {
     "gemini-2.5-flash-lite",
     "claude-sonnet-4-6",
     "claude-opus-4-7",
+    # Spec 054 amendment B: retired by xAI, or rerouted by Google to another model.
+    "grok-build-0.1",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
 }
 
 
@@ -97,29 +101,28 @@ def test_claude_chain_uses_same_tier_successors_in_order():
     ]
 
 
-def test_gemini_chain_moves_only_flash_lite():
-    # Live check 2026-10-04: gemini-2.5-flash still works (HOLD) while
-    # gemini-2.5-flash-lite returns 404, so only Flash-Lite is replaced.
+def test_gemini_chain_uses_the_replacements_without_duplicates():
+    # Both Gemini 2.5 entries move to Google's replacements, and the second
+    # Flash-Lite entry that would result is removed so no model is tried twice.
     assert _ids(runner._GEMINI_PRO_CHAIN) == [
-        "gemini-2.5-pro",
-        "gemini-2.5-flash",
+        "gemini-3.8-flash",
         "gemini-3.5-flash-lite",
     ]
     assert _ids(runner._GEMINI_EVAL_CHAIN) == _ids(runner._GEMINI_PRO_CHAIN)
 
 
 def test_parallel_panelists_and_aggregator_defaults():
-    # The panel keeps one model per provider; only the Claude panelist changes,
-    # and the Grok aggregator is intentionally unchanged (lead decision).
+    # The panel keeps one live model per provider, and the Grok aggregator is
+    # intentionally unchanged (lead decision).
     assert _ids(runner._PARALLEL_PANELISTS) == [
         "claude-sonnet-5-5",
-        "grok-build-0.1",
-        "gemini-2.5-flash",
+        "grok-4.20-0309-non-reasoning",
+        "gemini-3.5-flash-lite",
     ]
     assert _ids(runner._AGGREGATOR_CHAIN) == [
         "grok-4.3",
         "claude-sonnet-5-5",
-        "gemini-2.5-pro",
+        "gemini-3.8-flash",
     ]
 
 
@@ -141,24 +144,22 @@ def test_grok_panelist_and_aggregator_stay_distinct_models():
 
 
 def test_cultural_strategist_and_trend_scout_defaults():
-    # The audience-inference chain replaces only its dead Flash-Lite entry, and
-    # the trend scout stays on gemini-2.5-flash (still served).
+    # Audience inference and the trend scout must not call a rerouted model name,
+    # which would be answered and billed by something else.
     assert agent_cultural_strategist._INFERENCE_MODELS == [
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
         "gemini-3.5-flash-lite",
+        "gemini-3.8-flash",
     ]
-    assert trend_scout._GEMINI_MODEL == "gemini-2.5-flash"
+    assert trend_scout._GEMINI_MODEL == "gemini-3.5-flash-lite"
 
 
 def test_newsletter_merge_lists_use_current_models():
     # The newsletter merge fallback ladders must follow the same successors,
-    # with the Grok list untouched.
+    # so an edition never spends its attempts on a dead or rerouted name.
     assert newsletter_merge._GEMINI_TEXT_MODELS == [
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
+        "gemini-3.8-flash",
         "gemini-3.1-pro-preview",
     ]
     assert newsletter_merge._CLAUDE_MODELS == [
@@ -166,11 +167,15 @@ def test_newsletter_merge_lists_use_current_models():
         "claude-sonnet-5-5",
         "claude-opus-5-5",
     ]
-    assert newsletter_merge._GROK_MODELS == ["grok-build-0.1", "grok-4.3", "grok-4.5"]
+    assert newsletter_merge._GROK_MODELS == [
+        "grok-4.20-0309-non-reasoning",
+        "grok-4.3",
+        "grok-4.5",
+    ]
     assert _ids(newsletter_merge._DEFAULT_PANELIST_PROVIDERS) == [
         "claude-sonnet-5-5",
-        "grok-build-0.1",
-        "gemini-2.5-flash",
+        "grok-4.20-0309-non-reasoning",
+        "gemini-3.5-flash-lite",
     ]
     assert _ids(newsletter_merge._DEFAULT_AGGREGATOR_PROVIDERS) == _ids(
         runner._AGGREGATOR_CHAIN
@@ -189,14 +194,26 @@ def test_providers_yaml_defaults_keep_order_and_use_current_models():
     ]
     assert [m["provider"] for m in cfg["aggregator"]] == ["grok", "claude", "gemini"]
     assert [[m["model"] for m in slot] for slot in cfg["panelists"]] == [
-        ["claude-sonnet-5-5", "gemini-2.5-flash", "grok-build-0.1"],
-        ["grok-build-0.1", "gemini-2.5-flash", "claude-haiku-4-5-20251001"],
-        ["gemini-2.5-flash", "grok-build-0.1", "claude-haiku-4-5-20251001"],
+        [
+            "claude-sonnet-5-5",
+            "gemini-3.5-flash-lite",
+            "grok-4.20-0309-non-reasoning",
+        ],
+        [
+            "grok-4.20-0309-non-reasoning",
+            "gemini-3.5-flash-lite",
+            "claude-haiku-4-5-20251001",
+        ],
+        [
+            "gemini-3.5-flash-lite",
+            "grok-4.20-0309-non-reasoning",
+            "claude-haiku-4-5-20251001",
+        ],
     ]
     assert [m["model"] for m in cfg["aggregator"]] == [
         "grok-4.3",
         "claude-sonnet-5-5",
-        "gemini-2.5-pro",
+        "gemini-3.8-flash",
     ]
 
 

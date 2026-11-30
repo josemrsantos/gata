@@ -133,8 +133,8 @@ def write_bundle(
 
             panelist_providers = [
                 [ClaudeProvider("claude-sonnet-5-5", effort=PANELIST_CLAUDE_EFFORT)],
-                [GrokProvider("grok-build-0.1")],
-                [GeminiProvider("gemini-2.5-flash")],
+                [GrokProvider("grok-4.20-0309-non-reasoning")],
+                [GeminiProvider("gemini-3.5-flash-lite")],
             ]
             aggregator_providers = [GrokProvider("grok-4.3")]
         try:

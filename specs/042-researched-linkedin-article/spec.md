@@ -663,3 +663,64 @@ optional `checkpoint_dir`; right after the research stage it writes `linkedin_re
 (per provider: model, summary, sources with title and URL) into the run's bundle folder. The
 runner passes the bundle directory. Best effort: a write error is logged and never fails the run.
 Only the saving is added — re-using a checkpoint to resume is not part of this amendment.
+
+---
+
+## Amendment (2026-11-30): Gemini sources and an accurate disclosure
+
+**Living Spec amendment** (CLAUDE.md RULE 18), confirmed by the project lead on
+2026-11-30. It corrects FR-026 and FR-013.
+
+### Clarifications — Session 2026-11-30
+
+- Q: Which research models should the article's disclosure name? → A: every model whose research returned findings, whether or not any of its sources are published (FR-037)
+- Q: What address is published for a source reached through Google's redirect link? → A: the destination site's address; the source is dropped if it cannot be found (FR-034, FR-035)
+
+**Motivation**: every Gemini source arrives as a link through Google's redirect host,
+`vertexaisearch.cloud.google.com`. The domain filter judged that host instead of the
+destination site, and it has been cached as low reliability since 2026-08-29: Gemini
+contributed 0 sources in each of the last 8 research runs checked. In the newest run
+Grok's research also failed, so all six published sources came from Claude, and in the
+one before (edition 22) no source survived at all. Both articles still said that
+Claude, Gemini and Grok had each researched them.
+
+### New Functional Requirements
+
+- **FR-033**: A source reached through Google's redirect link (host
+  `vertexaisearch.cloud.google.com`; "redirect link" below) MUST be judged, cached and
+  filtered (FR-026) by the domain of the destination site.
+- **FR-034**: The published link for such a source MUST be the destination address, and
+  sources with the same destination MUST be listed once.
+- **FR-035**: A redirect link whose destination cannot be established MUST be dropped
+  and logged. A destination counts as established once the redirect reveals it, even if
+  the destination page then refuses the fetch (Spec 044 FR-014). This replaces, for
+  redirect links only, Spec 044's fallback of publishing the redirect link under a
+  provider-supplied title.
+- **FR-036**: The redirect host MUST never be classified or cached as a source domain,
+  and a verdict already cached for it MUST have no effect.
+- **FR-037**: The disclosure (FR-013) MUST be built by code from the run itself: it
+  names, and counts, only the providers whose research returned findings (one provider
+  is described as one, never as several). It MUST NOT say the same panel that
+  researched also drafted the article. It applies to both the article and the
+  research-only report.
+- **FR-038**: A warning MUST be logged when a provider's research returned findings but
+  none of its sources survived, and when an article or report has no Sources section.
+
+### New Success Criteria
+
+- **SC-022**: Given a redirect link whose destination domain is acceptable, the source
+  is kept as a citable source with the destination address, even when the cache holds
+  a low verdict for the redirect host.
+- **SC-023**: Given a redirect link whose destination domain is paywalled or low
+  reliability, the source is excluded and the warning names the destination domain.
+- **SC-024**: Given research findings from only some providers, the disclosure names
+  exactly those and states their number.
+- **SC-025**: In a real `--linkedin-post` run where Gemini's search returns sources,
+  each one is judged by its destination site: either kept with that address, or excluded
+  with a warning naming that site. None is excluded because of the redirect host.
+
+### What does NOT change
+
+Which providers research, the classification panel, citation numbering and the 15-source
+cap, and how Claude and Grok sources are titled. Articles already published are not
+regenerated.

@@ -243,3 +243,76 @@ Model choices, prices, chain order, the aggregator, the newsletter editor, Linke
 - Joke quality at low effort is not measured; the lead accepted that risk and can revisit it.
 - Truncation warnings ("missing closing `</verdict>` tag") are a separate, older issue: 39
   occurred in runs from before this spec, and no measured Claude call hit `max_tokens`.
+
+---
+
+## Amendment B (2026-11-30) — retired Grok panelist and Gemini 2.5 models
+
+*Living-spec amendment (RULE 18), confirmed by the project lead on 2026-11-30.*
+
+### Problem
+
+`grok-build-0.1`, the default Grok panelist, reached end of life on 2026-11-19. Every
+call to it fails. With the repository's `providers.yaml`, the Grok seat then falls back
+to the Gemini model that already holds its own seat, so panels run with two Gemini
+voices and no Grok panelist; with the built-in defaults the seat has no fallback and is
+dropped. Grok research, which has no fallback, returns nothing. Separately, Google's
+deprecations page says that from 2026-12-01 requests to `gemini-2.5-flash` are routed to
+`gemini-3.5-flash-lite` and requests to `gemini-2.5-pro` to `gemini-3.8-flash`, so a
+different model would answer under the old name and some costs would be reported wrong.
+
+### Requirements
+
+- **FR-015**: Every built-in default and fallback entry naming a model below MUST name
+  its replacement, including the repository's `providers.yaml` and its comments:
+
+  | Retired or rerouted | Replacement | Price per million tokens (input / output) |
+  |---|---|---|
+  | `grok-build-0.1` | `grok-4.20-0309-non-reasoning` | $1.25 / $2.50 |
+  | `gemini-2.5-flash` | `gemini-3.5-flash-lite` | $0.30 / $2.50 |
+  | `gemini-2.5-pro` | `gemini-3.8-flash` | $0.75 / $3.75 to 2026-12-31, then $1.50 / $7.50 |
+
+- **FR-016**: Chain order is kept (FR-003). Where a swap would list the same model twice
+  in one chain, the later entry is removed.
+- **FR-017**: Each replacement MUST have a verified price entry. The `grok-build-0.1`
+  entry is removed because the model is no longer served. The two Gemini 2.5 names stay
+  as priced aliases at the rate of the model they are routed to, so an operator's own
+  configuration still reports a correct cost.
+- **FR-018**: Before merge, each replacement MUST answer one real call with a realistic
+  prompt within the budget its role allows (as FR-014), and each replacement that does
+  web research MUST also complete one real research call that returns text and sources.
+- **FR-019**: The Grok panelist MUST remain a different model from the Grok aggregator
+  (constitution §6).
+- **FR-020**: `README.md`, `docs/architecture.md`, `CHANGELOG.md` and the version MUST
+  be updated for the changed model names and prices (RULE 15, RULE 17).
+
+### Success criteria
+
+- **SC-010**: A real default run logs 0 "model not found" warnings, and its Grok panel
+  seat and Grok research are answered by a Grok model.
+- **SC-011**: 0 built-in defaults name any of the three replaced models.
+- **SC-012**: The test suite passes with 0 failures and `ruff check .` exits 0.
+
+### Edge cases
+
+- A replacement fails its live check → the work stops and goes to the project lead.
+- An operator's own configuration file outside the repository still names an old model
+  → it is not rewritten by this amendment (Spec 059 will cover that).
+
+### Constitution note
+
+§1(b) asks for the newest stable model of the same tier. Both Gemini replacements
+follow Google's own routing instead, which moves each one down a tier (Flash →
+Flash-Lite, Pro → Flash). The project lead accepted Google's replacements on
+2026-11-30; the plan records this in Complexity Tracking.
+The Grok replacement does not meet §1(b) either: it is not the newest Grok model and
+costs more than the one it replaces ($1.25 / $2.50 against $1.00 / $2.00). It is the
+cheapest model listed that §6 allows (newer ones cost $2.00 / $6.00); the project lead
+accepted this on 2026-11-30.
+This amendment supersedes FR-008's exceptions (a) and (b), which kept the Gemini 2.5
+models and `grok-build-0.1`.
+
+### What does NOT change
+
+Claude and image models, the Grok aggregator, provider order in every chain, prompts,
+pipeline stages and CLI flags.

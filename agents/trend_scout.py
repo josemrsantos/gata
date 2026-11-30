@@ -16,7 +16,7 @@ from llm.gemini import get_gemini_client
 
 logger = logging.getLogger(__name__)
 
-_GEMINI_MODEL = "gemini-2.5-flash"
+_GEMINI_MODEL = "gemini-3.5-flash-lite"
 _RANKING_SYSTEM = (
     "You are a satirical content strategist. "
     "Rank news headlines by their satirical potential for a given community profile. "
