@@ -91,3 +91,19 @@ retired-model warning, and the image step's first attempt is
   CHANGELOG lines may match).
 - `TODO.md` no longer lists "Model currency refresh II" (RULE 19).
 - Constitution is at the approved new version with §1/§6 matching the matrix.
+
+## 5. Amendment B checks (2026-11-30)
+
+```bash
+source set_gata.sh
+python -m pytest tests/ -q && ruff check .
+grep -rnE "grok-build-0\.1|gemini-2\.5-(flash|pro)([^-0-9a-z]|$)" agents core providers.yaml README.md docs
+python pipeline.py --topic "model swap smoke test" --audience "UK engineers" \
+  --language English --tone "dry British humour" --panels 3 --layout vertical \
+  --image-prompt-only --linkedin-post
+```
+
+Expected: the grep finds only the README status-table row that records this change
+(history, not a default); the run's `run.log` has no model-not-found warning;
+`summary.txt` lists `grok-4.20-0309-non-reasoning` in the panels and in research.
+Source checks are in Spec 042's amendment of the same date.

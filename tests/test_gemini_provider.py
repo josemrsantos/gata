@@ -100,6 +100,13 @@ def test_cost_table_excludes_dead_gemini_2_0_flash():
     assert "gemini-2.0-flash" not in _COST_PER_M
 
 
+def test_rerouted_gemini_2_5_names_are_priced_as_their_replacements():
+    # Google answers these names with another model from 2026-12-01, so an operator's
+    # old configuration must be costed at the rate actually billed.
+    assert _COST_PER_M["gemini-2.5-pro"] == _COST_PER_M["gemini-3.8-flash"]
+    assert _COST_PER_M["gemini-2.5-flash"] == _COST_PER_M["gemini-3.5-flash-lite"]
+
+
 def test_cost_table_has_current_flash_generation_rows():
     # The newer stable Flash / Flash-Lite models must be priced at their published
     # rates (gemini-3.8-flash is the promotional rate valid to 2026-12-31).

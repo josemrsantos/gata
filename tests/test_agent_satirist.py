@@ -500,16 +500,13 @@ def test_satirist_prompt_includes_title_instruction():
 # ---------------------------------------------------------------------------
 
 
-def test_runner_parallel_panelists_uses_grok_build():
-    # _PARALLEL_PANELISTS must use grok-build-0.1 so Grok participates as a panelist
-    # without also being the sole proposer evaluated by the grok-4.3 aggregator.
-    # (grok-3-mini was confirmed retired — spec 039 — and now silently redirects to
-    # grok-4.3, the same model the aggregator uses, which would defeat this test's
-    # whole premise if left unchanged.)
+def test_runner_parallel_panelists_include_a_live_grok_model():
+    # _PARALLEL_PANELISTS must seat a Grok model other than the grok-4.3 aggregator,
+    # so Grok takes part without judging its own proposal.
     from core.runner import _PARALLEL_PANELISTS
 
     model_ids = [p.model_id for p in _PARALLEL_PANELISTS]
-    assert "grok-build-0.1" in model_ids
+    assert "grok-4.20-0309-non-reasoning" in model_ids
 
 
 def test_runner_parallel_panelists_excludes_grok4_3():

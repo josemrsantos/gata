@@ -220,3 +220,44 @@ price table. All planned defaults passed. Tasks below are already rewritten to t
 - [X] T051 Wire panelist-only effort in `core/runner.py`, `core/newsletter_merge.py`, `core/bundle_writer.py`; update `tests/test_providers_config.py`
 - [X] T052 Verify the fixed provider live on real Satirist prompts for Sonnet 5.5, Opus 5.5 and Haiku 4.5 (research.md §9)
 - [X] T053 Update `quickstart.md` live check to realistic prompts (FR-014); CHANGELOG v1.31.1; version 1.31.1; README and architecture notes
+
+---
+
+## Amendment B tasks (2026-11-30) — retired Grok panelist and Gemini 2.5 models
+
+One stage and one PR with Spec 042's tasks of the same date (T019 to T030 there).
+Order: T054–T056 → T057–T067 → Spec 042 T019–T030 → T068–T074.
+Every new or changed test carries a RULE 3 comment; new function bodies follow RULE 14.
+
+### Live checks (blocking, FR-018; spend cap $2.00 for the whole stage)
+
+- [X] T054 `source set_gata.sh`; record the `pytest tests -q` and `ruff check .` baseline (884 passed, clean)
+- [X] T055 Through `GrokProvider`/`GeminiProvider`, call each replacement with a real Satirist-sized prompt at the real budget (`grok-4.20-0309-non-reasoning` and `gemini-3.5-flash-lite` as panelists; `gemini-3.8-flash` as aggregator, and as image evaluator on an existing image from `output/`); record text returned, stop reason, tokens and cost in `research.md` §10. Any failure, empty reply or max-tokens stop: stop and ask the project lead
+- [X] T056 Call `_research_grok` (Grok replacement) and `_research_gemini` (`gemini-3.5-flash-lite`) once each; record that both return a summary and raw sources. A failure stops the stage
+
+### Tests — write first, confirm failing (FR-015 to FR-019, SC-011)
+
+- [X] T057 [P] Update `tests/test_default_models.py` to the chains in plan.md "Chains after the change" (runner, newsletter, Cultural Strategist, Trend Scout, `providers.yaml`), keeping the panelist-differs-from-aggregator test
+- [X] T058 [P] Add to `tests/test_default_models.py` one test that no default chain, `providers.yaml` entry or HTML explainer default names `grok-build-0.1`, `gemini-2.5-flash` or `gemini-2.5-pro` (SC-011)
+- [X] T059 [P] Update `tests/test_grok_provider.py`: price entry (1.25, 2.50) for the replacement, no `grok-build-0.1` entry
+- [X] T060 [P] Update `tests/test_gemini_provider.py`: `gemini-2.5-pro` costs (0.75, 3.75), `gemini-2.5-flash` stays (0.30, 2.50)
+- [X] T061 Update the tests that assert default model names in `tests/test_agent_satirist.py` and `tests/test_newsletter_merge.py`; run the suite and confirm T057–T061 fail for the expected reason
+
+### Implementation
+
+- [X] T062 [P] `llm/grok.py` and `llm/gemini.py` price tables and comments (FR-017)
+- [X] T063 [P] `core/runner.py` chains (FR-015, FR-016)
+- [X] T064 [P] `core/newsletter_merge.py` model lists and default providers
+- [X] T065 [P] `core/bundle_writer.py`, `agents/agent_cultural_strategist.py`, `agents/trend_scout.py`
+- [X] T066 [P] `providers.yaml` model names and timeout comments (values carried over)
+- [X] T067 Run the suite and `ruff check .`; all pass
+
+### Docs, verification and PR (after Spec 042 T030)
+
+- [X] T068 [P] Update model names and prices in `README.md`, `docs/architecture.md` and `contracts/model-matrix.md`; describe the new disclosure and Gemini source handling in `README.md` and `docs/architecture.md` (RULE 6, 17)
+- [X] T069 `CHANGELOG.md` v1.34.1 entry; bump `pyproject.toml`, `core/__version__.py` and `uv.lock` (RULE 15); record in `research.md` §8 and the CHANGELOG entry that on 2027-01-01 the `gemini-3.8-flash` and `gemini-2.5-pro` alias prices become (1.50, 7.50)
+- [X] T070 Full `pytest tests -q`, `ruff check .`, `ruff format --check .`, and the grep in `quickstart.md` §5 (SC-011, SC-012)
+- [X] T071 End-to-end run from `quickstart.md` §5: no model-not-found warning, Grok answers its seat and its research (SC-010)
+- [X] T072 In the same run check SC-025 (each Gemini source in `linkedin_research.json` has a destination address, every excluded one has a warning naming its destination site, none names the redirect host), the disclosure wording, and that Domain Classification classified the domains without a max-tokens stop; if any of these fails, stop and report why
+- [X] T073 Record results and actual spend in `research.md` §10; tick tasks
+- [X] T074 Self-review three times; commit; push the branch; open the PR (gate G4); never merge

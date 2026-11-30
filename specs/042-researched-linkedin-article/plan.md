@@ -568,3 +568,69 @@ than every hypothetical one.
 
 All other Constitution Check rows from the original plan and prior amendments
 are unaffected.
+
+---
+
+## Amendment (2026-11-30): Gemini sources and an accurate disclosure
+
+Stage branch: `054-grok-gemini-swap-source-fix` (shared with Spec 054 Amendment B).
+Spec: FR-033 to FR-038, SC-022 to SC-025. All code changes are in
+`agents/agent_linkedin_post.py`.
+
+**Verified before planning**: four redirect links from the 2026-11-30 run each answered
+`302` with the real destination in `Location`.
+
+### Source changes (this amendment)
+
+1. **Resolve first.** New `_resolve_redirect_link(url) -> str | None`: one GET with
+   `follow_redirects=False` and the existing headers and timeout; returns `Location`
+   when it is an http(s) address outside the redirect host, else `None`. Never raises.
+2. **`_resolve_sources`**: before the title fetch, resolve every redirect link in
+   parallel on a non-blocking executor (FR-032 pattern). Unresolved → drop with a
+   WARNING (FR-035). Resolved → the destination becomes the candidate's URL and
+   `domain`; Gemini's supplied site name is not used as a title; provider-supplied
+   titles are still matched on the original link; sources with an equal destination are
+   kept once (FR-034). `_is_unresolved_redirect_wrapper` is removed (no longer
+   reachable). Claude and Grok links take the existing path unchanged.
+3. **Filtering** needs no change: `research_all_panelists` classifies
+   `_domain_from_url(source.url)`, which is now the destination, so the cached
+   redirect-host verdict is never looked up (FR-033, FR-036). A test holds this with
+   that verdict cached.
+4. **Disclosure** (FR-037): `_DISCLOSURE` becomes `_build_disclosure(researchers)`;
+   `generate_linkedin_post` derives the names (Claude, Gemini, Grok, from the model id
+   of each seat whose digest is not `None`, each once, in that order);
+   `_assemble_article` and `_assemble_report` take a required `researchers` argument.
+   Wording: "This article was independently researched by {one AI model (X), which
+   performed its own web search | two AI models (X and Y), each performing its own web
+   search | three …}, then drafted by a panel of AI models and synthesized by an
+   editorial AI. No human wrote this article's text."
+5. **Warnings** (FR-038): one per provider with findings and no surviving source; one
+   when the article or report has no Sources section.
+
+**Alternative rejected**: take the final URL after following every redirect. A consent
+or login redirect at the destination would then be published, and a destination timeout
+loses the address.
+
+### Effects to expect
+
+More domains reach the classification panel (this run's Gemini links alone were about
+40), and its 2000-token budget is checked in the live run. Gemini sources can still all
+be excluded, correctly, if the panel judges every destination low reliability.
+
+### Constitution Check (re-run for this amendment)
+
+| # | Principle | Status | Note |
+|---|-----------|--------|------|
+| 1 | SDK and Model Rules | ✅ | No SDK or model change here |
+| 2 | Image Output Rule | ✅ | Untouched |
+| 3 | Output Contract | ✅ | Panel reply formats unchanged |
+| 4 | Character Rules | ✅ | Untouched |
+| 5 | Visual Style Rules | ✅ | Untouched |
+| 6 | Satirist Verdict Format and Iteration Rules | ✅ | Untouched |
+| 7 | Language Rule | ✅ | Disclosure stays in English, as before |
+| 8 | Project Structure | ✅ | No new files in source |
+| 9 | Testing Rules | ✅ | TDD; `httpx` mocked; no network in the suite |
+| 10 | Secrets and Security | ✅ | No secrets involved; only the same hosts the pipeline already fetches |
+| 11 | Development Stages | ✅ | Shared stage branch from `main` |
+| 12 | Code Quality | ✅ | `ruff check .` and `ruff format` |
+| 13 | Logging | ✅ | New warnings through `logging` |

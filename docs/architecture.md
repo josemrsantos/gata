@@ -114,7 +114,7 @@ the first selected audience — the default, the first `--audience` value, or wi
 `--audience` values) instead of once per audience, since a single
 report has no per-audience image variants to produce.
 
-The built-in aggregator (`core/runner.py::_AGGREGATOR_CHAIN`, mirrored by the newsletter merge defaults) is the fallback chain grok-4.3 → claude-sonnet-5-5 → gemini-2.5-pro, matching `providers.yaml`, so a Grok outage or exhausted credit no longer fails every panel's final step. `ClaudeProvider` (Spec 054 amendment A) returns the text blocks of a reply — Claude 5 models may start a reply with a thinking block, which is ignored — raises a clear error when a reply has no text, and warns when a reply stops at `max_tokens` (thinking shares that budget). Claude panelists, built with the `panelist` flag in `core/runner.py` and `core/newsletter_merge.py`, request `effort: low` on the models that support it (Sonnet 5.5, Opus 5.5); other roles and Haiku 4.5 are unchanged.
+The built-in aggregator (`core/runner.py::_AGGREGATOR_CHAIN`, mirrored by the newsletter merge defaults) is the fallback chain grok-4.3 → claude-sonnet-5-5 → gemini-3.8-flash, matching `providers.yaml`, so a Grok outage or exhausted credit no longer fails every panel's final step. `ClaudeProvider` (Spec 054 amendment A) returns the text blocks of a reply — Claude 5 models may start a reply with a thinking block, which is ignored — raises a clear error when a reply has no text, and warns when a reply stops at `max_tokens` (thinking shares that budget). Claude panelists, built with the `panelist` flag in `core/runner.py` and `core/newsletter_merge.py`, request `effort: low` on the models that support it (Sonnet 5.5, Opus 5.5); other roles and Haiku 4.5 are unchanged.
 
 `--providers PATH` loads a `providers.yaml` file that overrides the built-in LLM
 assignments. Each provider slot is an ordered fallback chain — if the primary provider
@@ -217,7 +217,7 @@ target community. Runs once per community before the rest of the pipeline.
 ```mermaid
 flowchart LR
     NW["NewsAPI.org\n(REST)"]
-    GM["Gemini\ngemini-2.5-flash"]
+    GM["Gemini\ngemini-3.5-flash-lite"]
     OUT["ranked topics\n(top 3)"]
 
     NW -->|"today's headlines"| GM
@@ -258,8 +258,8 @@ proposals and picks the sharpest one. Skipped entirely when `--direct` is set.
 flowchart TD
     IN["topic + strategy brief"]
     F1["Framer — Claude\nclaude-sonnet-5-5"]
-    F2["Framer — Grok\ngrok-build-0.1"]
-    F3["Framer — Gemini\ngemini-2.5-flash"]
+    F2["Framer — Grok\ngrok-4.20-0309-non-reasoning"]
+    F3["Framer — Gemini\ngemini-3.5-flash-lite"]
     RES["Resonator — Grok-4.3\naggregator"]
     OUT["EnrichedBrief\n(cultural angle + references)"]
 
@@ -312,8 +312,8 @@ concept as plain `LABEL: value` lines (Spec 058; no tags, no JSON).
 flowchart TD
     IN["EnrichedBrief + topic"]
     P1["Panelist — Claude\nclaude-sonnet-5-5"]
-    P2["Panelist — Grok\ngrok-build-0.1"]
-    P3["Panelist — Gemini\ngemini-2.5-flash"]
+    P2["Panelist — Grok\ngrok-4.20-0309-non-reasoning"]
+    P3["Panelist — Gemini\ngemini-3.5-flash-lite"]
     AGG["Aggregator — Grok-4.3\npicks strongest concept"]
     OUT["cartoon concept (LABEL: value lines)\n(panels, layout, title, scenes)"]
 
@@ -470,7 +470,7 @@ audience. Triggers regeneration up to two times on rejection.
 ```mermaid
 flowchart TD
     IN["PNG + context"]
-    VM["Gemini vision\ngemini-2.5-pro"]
+    VM["Gemini vision\ngemini-3.8-flash"]
     DEC{"APPROVED?"}
     RETRY["trigger regeneration\n(max 2 retries)"]
     OUT["approved PNG"]
@@ -522,7 +522,7 @@ flowchart TD
 
     subgraph "Run 1 — in-language"
         W1a["Writer — Claude"]
-        W2a["Writer — Grok-build"]
+        W2a["Writer — Grok 4.20"]
         W3a["Writer — Gemini"]
         ED1["Editor — Grok-4.3"]
         IL["in-language HTML"]
@@ -532,7 +532,7 @@ flowchart TD
 
     subgraph "Run 2 — English"
         W1b["Writer — Claude"]
-        W2b["Writer — Grok-build"]
+        W2b["Writer — Grok 4.20"]
         W3b["Writer — Gemini"]
         ED2["Editor — Grok-4.3"]
         EN["English HTML"]
@@ -635,8 +635,8 @@ configured for the Satirist:**
        COLLECT["Collect every source domain"]
        CACHE{"Already in\nsource_domains.duckdb?"}
        P1["Panelist — Claude\nclaude-sonnet-5-5"]
-       P2["Panelist — Grok\ngrok-build-0.1"]
-       P3["Panelist — Gemini\ngemini-2.5-flash"]
+       P2["Panelist — Grok\ngrok-4.20-0309-non-reasoning"]
+       P3["Panelist — Gemini\ngemini-3.5-flash-lite"]
        AGG["Source Classifier — Grok-4.3\npaywalled? reliability high/low?"]
        SAVE["Save new verdicts\nto source_domains.duckdb"]
        VERDICTS["Verdict per domain\n(paywalled, reliability)"]
@@ -698,7 +698,10 @@ heading wrapping the panel's own summary text (omitted entirely if empty) + the
 article body + the static closing block (repost ask, comment question, subscribe
 link), then a **Sources** section, then the static tech-stack "Behind the Scenes"
 body — now ending with a real-metrics telemetry caption and the **code-inserted**
-AI-authorship disclosure (never LLM-authored). Both of those used to sit
+AI-authorship disclosure (never LLM-authored). The disclosure is built from the
+run itself (Spec 042 amendment 2026-11-30): it counts and names only the providers
+whose research returned findings, and a WARNING is logged when one of them keeps no
+source or the article has no Sources section. Both of those used to sit
 immediately after the title; a 2026-08-29 amendment to Spec 042 (Living Spec —
 CLAUDE.md RULE 18) moved them to the bottom, as closing/meta information rather
 than a lead-in, and gave the lead paragraph its own labelled Executive Summary
@@ -720,14 +723,22 @@ resort, may be text the source's own provider supplied (see below), but only
 for a URL already independently verified via that provider's own
 citation/grounding metadata.
 
+A Gemini source arrives as a link through Google's redirect host
+(`vertexaisearch.cloud.google.com`). Before anything else, `_resolve_redirect_link`
+reads the destination from that redirect without visiting it; the source is then
+titled, classified, cached and published under the **destination** address, two links
+to one page are listed once, and a link with no destination is dropped with a
+WARNING (Spec 042 amendment 2026-11-30). Judging the redirect host itself had
+silently excluded every Gemini source.
+
 Spec 043 unified every source in the list to `"{domain} - {page title}"`,
 regardless of provider — the three started out inconsistent. Gemini's Google
 Search grounding API only ever returns a bare domain as a source's title
 (confirmed live — its `.title` field is literally e.g. `"ibm.com"`, and
 `.domain` is always unset); xAI's citation `title` field turned out to be the
 in-text footnote number, not a title at all (also confirmed live); only
-Claude's citation API already returned a real title. For Gemini (redirect
-URLs) and Grok (real, direct URLs), a shared resolver fetches the URL directly
+Claude's citation API already returned a real title. For Gemini (destination
+URLs, see above) and Grok (real, direct URLs), a shared resolver fetches the URL directly
 via `httpx` (parallel across all of one call's sources, 5s per-URL budget,
 with a browser-like `User-Agent` header — confirmed live that Wikipedia and
 likely other sites 403 requests without one) and reads the destination page's

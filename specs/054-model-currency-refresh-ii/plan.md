@@ -149,3 +149,79 @@ provider factories in `core/runner.py` and `core/newsletter_merge.py` and the de
 `core/bundle_writer.py`. **Constitution Check**: unchanged — no new provider, SDK, module or
 principle touched (§1 rules (a)-(d) still hold; rule (a)'s "one real call" is now interpreted
 as a realistic call, see FR-014). **Version**: patch `1.31.0` → `1.31.1`.
+
+---
+
+## Amendment B (2026-11-30) — retired Grok panelist and Gemini 2.5 models
+
+Stage branch: `054-grok-gemini-swap-source-fix` (shared with the Spec 042 amendment of
+the same date). Spec: Amendment B (FR-015 to FR-020, SC-010 to SC-012).
+
+**Cause (research.md §10)**: `grok-build-0.1` is end of life (2026-11-19) and absent
+from xAI's live model list; Google routes the two Gemini 2.5 text models elsewhere from
+2026-12-01.
+
+### Source changes
+
+| File | Change |
+|---|---|
+| `llm/grok.py` | Add `grok-4.20-0309-non-reasoning` (1.25, 2.50); remove `grok-build-0.1` |
+| `llm/gemini.py` | `gemini-2.5-pro` becomes an alias at (0.75, 3.75), with a comment tying it to the 3.8 Flash price and its 2027-01-01 change; `gemini-2.5-flash` keeps (0.30, 2.50), commented as an alias |
+| `core/runner.py` | `_GEMINI_PRO_CHAIN`, `_PARALLEL_PANELISTS`, `_AGGREGATOR_CHAIN` |
+| `core/newsletter_merge.py` | `_GEMINI_TEXT_MODELS`, `_GROK_MODELS`, default panelists and aggregator |
+| `core/bundle_writer.py` | HTML explainer default panelists |
+| `agents/agent_cultural_strategist.py` | `_INFERENCE_MODELS` |
+| `agents/trend_scout.py` | `_GEMINI_MODEL` |
+| `providers.yaml` | Model names and recommended-timeout comments (values carried over) |
+| `README.md`, `docs/architecture.md`, `CHANGELOG.md` | Model names, prices, v1.34.1 |
+| `tests/` | Default-model, price and provider tests updated first (TDD) |
+
+### Chains after the change (FR-016 duplicate removal applied)
+
+| Chain | After |
+|---|---|
+| `_PARALLEL_PANELISTS` / newsletter defaults | `claude-sonnet-5-5`, `grok-4.20-0309-non-reasoning`, `gemini-3.5-flash-lite` |
+| `_AGGREGATOR_CHAIN` | `grok-4.3`, `claude-sonnet-5-5`, `gemini-3.8-flash` |
+| `_GEMINI_PRO_CHAIN` (also the image evaluator) | `gemini-3.8-flash`, `gemini-3.5-flash-lite` |
+| `_INFERENCE_MODELS` | `gemini-3.5-flash-lite`, `gemini-3.8-flash` |
+| `_GEMINI_TEXT_MODELS` | `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`, `gemini-3.1-pro-preview` |
+| `_GROK_MODELS` | `grok-4.20-0309-non-reasoning`, `grok-4.3`, `grok-4.5` |
+| `providers.yaml` seats | claude → gemini-3.5-flash-lite → grok-4.20 ∣ grok-4.20 → gemini-3.5-flash-lite → haiku ∣ gemini-3.5-flash-lite → grok-4.20 → haiku |
+| `providers.yaml` aggregator | `grok-4.3`, `claude-sonnet-5-5`, `gemini-3.8-flash` |
+
+### Live verification (FR-018; outside the test suite, spend cap $2.00 for the stage)
+
+Run before the docs are written, through the project's own provider classes: a
+Satirist-sized prompt at the real token budget for each replacement; `_research_grok`
+and `_research_gemini` for the two researchers; one image evaluation on an existing PNG
+or JPEG for `gemini-3.8-flash`; then one end-to-end `pipeline.py --linkedin-post
+--image-prompt-only` run. Any failure, empty reply or `max_tokens` stop on a realistic
+prompt stops the stage and goes to the project lead.
+
+### Constitution Check (Amendment B)
+
+| # | Principle | Status | Note |
+|---|-----------|--------|------|
+| 1 | SDK and Model Rules | ⚠️ | Same SDKs. Rules (a), (c), (d) met; rule (b) is not met for three swaps → Complexity Tracking |
+| 2 | Image Output Rule | ✅ | Image models untouched |
+| 3 | Output Contract | ✅ | Untouched |
+| 4 | Character Rules | ✅ | Untouched |
+| 5 | Visual Style Rules | ✅ | Untouched |
+| 6 | Satirist Verdict Format and Iteration Rules | ✅ | Grok panelist and aggregator stay different models (tested) |
+| 7 | Language Rule | ✅ | Untouched |
+| 8 | Project Structure | ✅ | No new files in source |
+| 9 | Testing Rules | ✅ | TDD; no real calls in the suite; RULE 3 comments |
+| 10 | Secrets and Security | ✅ | Keys from `source set_gata.sh`, never written or printed |
+| 11 | Development Stages | ✅ | New branch from `main`; 058 merged; PR to `main` |
+| 12 | Code Quality | ✅ | `ruff check .` and `ruff format` |
+| 13 | Logging | ✅ | No new logging |
+
+### Complexity Tracking (Amendment B)
+
+| Violation | Why needed | Alternative rejected because |
+|---|---|---|
+| §1(b): `gemini-2.5-flash` → `gemini-3.5-flash-lite` (tier down) | Google routes the old name there at an unchanged price | Same-tier `gemini-3.8-flash` costs $0.75/$3.75, then $1.50/$7.50; project lead accepted Google's replacement (2026-11-30) |
+| §1(b): `gemini-2.5-pro` → `gemini-3.8-flash` (tier down) | Google routes the old name there | No stable newer model labelled Pro was found (3.1 Pro is preview; Gemini 4 names carry no tier) |
+| §1(b): `grok-build-0.1` → `grok-4.20-0309-non-reasoning` (price up, not the newest) | The old tier no longer exists | Project lead's rule: longest-lived if published, else cheapest (2026-11-30). No dates published; `grok-4.3` ties but §6 forbids it; newer models cost $2.00/$6.00 |
+
+**Version**: patch `1.34.0` → `1.34.1`.

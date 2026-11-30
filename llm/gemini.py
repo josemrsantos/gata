@@ -10,7 +10,10 @@ _COST_PER_M: dict[str, tuple[float, float]] = {
     "gemini-3.8-flash": (0.75, 3.75),  # promotional rate through 2026-12-31
     "gemini-3.5-flash": (1.50, 9.00),
     "gemini-3.5-flash-lite": (0.30, 2.50),
-    "gemini-2.5-pro": (1.25, 10.00),
+    # From 2026-12-01 Google answers these two names with gemini-3.8-flash and
+    # gemini-3.5-flash-lite, so they are priced as those replacements (spec 054
+    # amendment B). The gemini-2.5-pro row follows the gemini-3.8-flash row.
+    "gemini-2.5-pro": (0.75, 3.75),
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-flash-lite": (0.10, 0.40),
     "gemini-3.1-flash-lite": (0.25, 1.50),
@@ -23,7 +26,8 @@ _COST_PER_M: dict[str, tuple[float, float]] = {
     "gemini-2.5-flash-image": (0.30, 30.23),
 }
 # gemini-3.8-flash is $0.75/$3.75 only through 2026-12-31, then $1.50/$7.50 —
-# update that row after the promotion ends (spec 054 research.md, dated follow-ups).
+# update that row and the gemini-2.5-pro alias after the promotion ends (spec 054
+# research.md, dated follow-ups).
 # gemini-2.0-flash (and -lite) were shut down by Google on 2026-06-01 (spec 039) —
 # deliberately no longer listed; any reference to it is a dead default, not a
 # valid custom-config target.

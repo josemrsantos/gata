@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## v1.34.1 (2026-11-30)
+
+### Bug Fixes
+
+* fix: replace retired and rerouted models, keep Gemini sources, and make the research claim true
+
+* **Models.** `grok-build-0.1` reached end of life on 2026-11-19, so the Grok panel seat was
+  being answered by Gemini and Grok research returned nothing. It is replaced by
+  `grok-4.20-0309-non-reasoning` ($1.25 / $2.50 per million tokens). Google routes
+  `gemini-2.5-flash` and `gemini-2.5-pro` elsewhere from 2026-12-01, so they are replaced by
+  `gemini-3.5-flash-lite` ($0.30 / $2.50) and `gemini-3.8-flash` ($0.75 / $3.75), Google's own
+  replacements (each one tier down). The two old Gemini names stay priced as their
+  replacements; the `grok-build-0.1` price row is removed. An operator's own `providers.yaml`
+  outside the repository is not changed.
+* **Gemini sources.** Every Gemini source was excluded because Google's redirect host, cached as
+  "low reliability", was judged instead of the website. Sources are now judged, titled and
+  published by their destination address; a link with no destination is dropped.
+* **Disclosure.** The article footer now counts and names only the models whose research
+  returned findings, instead of always claiming Claude, Gemini and Grok. New warnings flag a
+  model that keeps no source, and an article with no Sources section.
+* **Dated follow-up.** On 2027-01-01 the `gemini-3.8-flash` and `gemini-2.5-pro` price rows in
+  `llm/gemini.py` become $1.50 / $7.50.
+
 ## v1.34.0 (2026-10-27)
 
 ### Features

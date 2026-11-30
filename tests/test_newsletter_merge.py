@@ -214,8 +214,7 @@ def test_gemini_models_come_before_other_providers():
     gemini_ids = {
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
+        "gemini-3.8-flash",
         "gemini-3.1-pro-preview",
     }
     gemini_positions = [i for i, m in enumerate(model_ids) if m in gemini_ids]
@@ -234,8 +233,7 @@ def test_each_tier_is_ranked_ascending_by_combined_rate():
     gemini_ids = {
         "gemini-3.5-flash-lite",
         "gemini-3.1-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
+        "gemini-3.8-flash",
         "gemini-3.1-pro-preview",
     }
     gemini_rates = [sum(rate) for p, rate in chain if p.model_id in gemini_ids]

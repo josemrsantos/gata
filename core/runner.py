@@ -90,14 +90,13 @@ _CLAUDE_CHAIN = [
     ClaudeProvider("claude-haiku-4-5-20251001"),
 ]
 _GEMINI_PRO_CHAIN = [
-    GeminiProvider("gemini-2.5-pro"),
-    GeminiProvider("gemini-2.5-flash"),
+    GeminiProvider("gemini-3.8-flash"),
     GeminiProvider("gemini-3.5-flash-lite"),
 ]
 _PARALLEL_PANELISTS = [
     ClaudeProvider("claude-sonnet-5-5", effort=PANELIST_CLAUDE_EFFORT),
-    GrokProvider("grok-build-0.1"),
-    GeminiProvider("gemini-2.5-flash"),
+    GrokProvider("grok-4.20-0309-non-reasoning"),
+    GeminiProvider("gemini-3.5-flash-lite"),
 ]
 # Aggregator chain: Grok decides, with Claude then Gemini as fallbacks (the same order
 # as providers.yaml) so a Grok outage or exhausted credit no longer takes down the
@@ -105,7 +104,7 @@ _PARALLEL_PANELISTS = [
 _AGGREGATOR_CHAIN = [
     GrokProvider("grok-4.3"),
     ClaudeProvider("claude-sonnet-5-5"),
-    GeminiProvider("gemini-2.5-pro"),
+    GeminiProvider("gemini-3.8-flash"),
 ]
 _GEMINI_EVAL_CHAIN = _GEMINI_PRO_CHAIN  # same model priority as evaluator chain
 
