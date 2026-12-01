@@ -15,7 +15,7 @@ from core.types import ModelSpec, ProvidersConfig
 
 
 def test_load_providers_config_returns_none_when_absent(tmp_path):
-    # Missing file is not an error; the pipeline falls back to hardcoded defaults.
+    # A missing file is not an error here; the command decides what to do about it.
     result = load_providers_config(str(tmp_path / "no_such_file.yaml"))
     assert result is None
 
