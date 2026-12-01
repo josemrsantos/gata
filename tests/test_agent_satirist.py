@@ -496,53 +496,6 @@ def test_satirist_prompt_includes_title_instruction():
 
 
 # ---------------------------------------------------------------------------
-# Stage 029 — Grok as primary decider (T003)
-# ---------------------------------------------------------------------------
-
-
-def test_runner_parallel_panelists_include_a_live_grok_model():
-    # _PARALLEL_PANELISTS must seat a Grok model other than the grok-4.3 aggregator,
-    # so Grok takes part without judging its own proposal.
-    from core.runner import _PARALLEL_PANELISTS
-
-    model_ids = [p.model_id for p in _PARALLEL_PANELISTS]
-    assert "grok-4.20-0309-non-reasoning" in model_ids
-
-
-def test_runner_parallel_panelists_excludes_grok4_3():
-    # grok-4.3 must not appear in _PARALLEL_PANELISTS — it is reserved for the
-    # aggregator role; including it as a panelist would conflate judge and proposer.
-    from core.runner import _PARALLEL_PANELISTS
-
-    model_ids = [p.model_id for p in _PARALLEL_PANELISTS]
-    assert "grok-4.3" not in model_ids
-
-
-def test_runner_aggregator_chain_starts_with_grok4_3():
-    # _AGGREGATOR_CHAIN must exist and start with grok-4.3 (spec 039: grok-3 is
-    # confirmed retired and redirects here) so all ParallelPanel agents can
-    # reference a single authoritative aggregator chain from the runner; the
-    # fallbacks behind it are covered in tests/test_default_models.py.
-    from core.runner import _AGGREGATOR_CHAIN
-
-    assert _AGGREGATOR_CHAIN[0].model_id == "grok-4.3"
-
-
-# ---------------------------------------------------------------------------
-# Stage 039 — dead model removal (gemini-2.0-flash shut down 2026-06-01)
-# ---------------------------------------------------------------------------
-
-
-def test_runner_gemini_pro_chain_excludes_dead_gemini_2_0_flash():
-    # gemini-2.0-flash was shut down by Google on 2026-06-01 — it must not remain
-    # as the Gemini fallback chain's last resort, or that fallback hard-fails.
-    from core.runner import _GEMINI_PRO_CHAIN
-
-    model_ids = [p.model_id for p in _GEMINI_PRO_CHAIN]
-    assert "gemini-2.0-flash" not in model_ids
-
-
-# ---------------------------------------------------------------------------
 # Spec 058 — LABEL: value verdicts (satirist_labels)
 # ---------------------------------------------------------------------------
 

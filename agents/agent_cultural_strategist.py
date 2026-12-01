@@ -4,6 +4,7 @@ import re
 
 from google.genai import types as genai_types
 
+from core import roles
 from core.humor_utils import inconvenience_directive
 from core.types import (
     AgentTelemetry,
@@ -21,11 +22,6 @@ from llm.fair_parallel_panel import FairParallelPanel
 from llm.gemini import get_gemini_client
 
 logger = logging.getLogger(__name__)
-
-_INFERENCE_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.8-flash",
-]
 
 _AUDIENCE_INFERENCE_SYSTEM = (
     "Given a news topic, identify the single most relevant audience for satirical"
@@ -64,7 +60,7 @@ def infer_audiences(topic: str) -> list[AudienceProfile]:
     _AUDIENCE_FALLBACK only when all models are exhausted.
     """
     client = get_gemini_client()
-    for model in _INFERENCE_MODELS:
+    for model in [spec.model for spec in roles.active().audience]:
         try:
             response = client.models.generate_content(
                 model=model,
@@ -127,7 +123,7 @@ def infer_mood(topic: str, audience: str, language: str) -> MoodBrief | None:
     callers can proceed without mood context.
     """
     client = get_gemini_client()
-    for model in _INFERENCE_MODELS:
+    for model in [spec.model for spec in roles.active().audience]:
         try:
             response = client.models.generate_content(
                 model=model,

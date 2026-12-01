@@ -148,7 +148,9 @@ def parse_claude_models(data: list) -> dict[str, Listed]:
 
 
 def claude_display_names(data: list) -> dict[str, str]:
-    return {str(entry.get("display_name")): name for name, entry in _entries(data, "id")}
+    return {
+        str(entry.get("display_name")): name for name, entry in _entries(data, "id")
+    }
 
 
 def parse_gemini_models(data: list) -> dict[str, Listed]:
@@ -562,7 +564,8 @@ def _claude_list(key: str, wanted: list[str], limit: float):
     return listed, claude_display_names(data), unknown, reasons
 
 
-def _gemini_list(key: str, limit: float) -> dict[str, Listed]:
+def _gemini_list(key: str, limit: float):
+    """(listed, the other names the list holds)."""
     headers = {"x-goog-api-key": key}
     data: list = []
     params = {"pageSize": "1000"}
@@ -575,7 +578,7 @@ def _gemini_list(key: str, limit: float) -> dict[str, Listed]:
     listed = parse_gemini_models(data)
     if not listed:
         raise _Skip("the list was empty or not readable")
-    return listed
+    return listed, {name for name, _ in _entries(data, "name")} - set(listed)
 
 
 def _grok_list(key: str, limit: float):
@@ -583,7 +586,8 @@ def _grok_list(key: str, limit: float):
     listed, prices = parse_grok_models(body.get("models"))
     if not listed:
         raise _Skip("the list was empty or not readable")
-    return listed, prices
+    every = {name for name, _ in _entries(body.get("models"), "id")}
+    return listed, prices, every - set(listed)
 
 
 def _run_all(jobs: dict[str, Callable], total: float) -> dict[str, tuple[bool, object]]:
@@ -649,9 +653,9 @@ def collect(
                     result.listed, displays, result.unknown, notes = value
                     result.problems += notes
                 elif provider == "grok":
-                    result.listed, result.prices = value
+                    result.listed, result.prices, result.unrecorded = value
                 else:
-                    result.listed = value
+                    result.listed, result.unrecorded = value
                 continue
             reason = value
         result.problems.append(f"model check skipped for {provider}: {reason}")

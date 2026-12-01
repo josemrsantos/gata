@@ -7,15 +7,10 @@ from pathlib import Path
 
 from agents import agent_engagement_image
 from agents.agent_newsletter_editor import generate_merged_post, parse_merge_response
+from core import model_catalog, roles
 from core.image_generation import LINKEDIN_FEATURE_IMAGE_SIZE, ImageGeneration
-from core.types import EditionMergeResult, ModelSpec, OrderedStory, ProvidersConfig
+from core.types import EditionMergeResult, OrderedStory, ProvidersConfig
 from llm.base import LLMProvider
-from llm.claude import _COST_PER_M as _CLAUDE_COST_PER_M
-from llm.claude import PANELIST_CLAUDE_EFFORT, ClaudeProvider
-from llm.gemini import _COST_PER_M as _GEMINI_COST_PER_M
-from llm.gemini import GeminiProvider
-from llm.grok import _COST_PER_M as _GROK_COST_PER_M
-from llm.grok import GrokProvider
 
 logger = logging.getLogger(__name__)
 
@@ -24,32 +19,6 @@ _IMAGE_GENERATOR_AGENT_NAME = "Image Generator"
 _DEFAULT_MAX_TOKENS = 4096
 _CHARS_PER_TOKEN_ESTIMATE = 4
 _ENGAGEMENT_IMAGE_FILENAME = "engagement_image.png"
-
-# Active Gemini text models considered for the merge call — image models are
-# excluded, this call never generates or evaluates an image (Spec 040 FR-007).
-_GEMINI_TEXT_MODELS = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
-    "gemini-3.8-flash",
-    "gemini-3.1-pro-preview",
-]
-# Claude/Grok models tried once every Gemini option has failed (FR-013).
-_CLAUDE_MODELS = ["claude-haiku-4-5-20251001", "claude-sonnet-5-5", "claude-opus-5-5"]
-_GROK_MODELS = ["grok-4.20-0309-non-reasoning", "grok-4.3", "grok-4.5"]
-
-# Default engagement-image deliberation providers, mirroring core/runner.py's
-# _PARALLEL_PANELISTS / _AGGREGATOR_CHAIN defaults — used when no providers.yaml
-# override is supplied (Spec 041 FR-002).
-_DEFAULT_PANELIST_PROVIDERS: list[LLMProvider] = [
-    ClaudeProvider("claude-sonnet-5-5", effort=PANELIST_CLAUDE_EFFORT),
-    GrokProvider("grok-4.20-0309-non-reasoning"),
-    GeminiProvider("gemini-3.5-flash-lite"),
-]
-_DEFAULT_AGGREGATOR_PROVIDERS: list[LLMProvider] = [
-    GrokProvider("grok-4.3"),
-    ClaudeProvider("claude-sonnet-5-5"),
-    GeminiProvider("gemini-3.8-flash"),
-]
 
 
 class NewsletterMergeError(Exception):
@@ -140,33 +109,29 @@ def estimate_merge_call_cost(
     return (estimated_input_tokens * input_rate + max_tokens * output_rate) / 1_000_000
 
 
-def build_fallback_chain() -> list[tuple[LLMProvider, tuple[float, float]]]:
-    """Every candidate model paired with its rate, cheapest tier-first (FR-013)."""
-    gemini_tier = [
-        (GeminiProvider(model), _GEMINI_COST_PER_M[model])
-        for model in _GEMINI_TEXT_MODELS
-    ]
-    other_tier = [
-        (GrokProvider(model), _GROK_COST_PER_M[model]) for model in _GROK_MODELS
-    ] + [(ClaudeProvider(model), _CLAUDE_COST_PER_M[model]) for model in _CLAUDE_MODELS]
-    gemini_tier.sort(key=lambda item: sum(item[1]))
-    other_tier.sort(key=lambda item: sum(item[1]))
-    return gemini_tier + other_tier
+def build_fallback_chain(
+    input_tokens: int = 0,
+) -> list[tuple[LLMProvider, tuple[float, float]]]:
+    """The newsletter role's models in written order, each with its rate (FR-013).
 
-
-def _build_provider(spec: ModelSpec, panelist: bool = False) -> LLMProvider:
-    """Instantiate the correct LLMProvider from a ModelSpec (mirrors core/runner.py)."""
-    if spec.provider == "claude":
-        return ClaudeProvider(
-            spec.model,
-            timeout=spec.timeout,
-            effort=PANELIST_CLAUDE_EFFORT if panelist else None,
+    The rate is the one a prompt of `input_tokens` would be billed at. A model with no
+    known price is left out: the merge publishes a cost ceiling.
+    """
+    catalog = model_catalog.active()
+    chain = []
+    for spec in roles.active().newsletter:
+        rates = catalog.rates(spec.provider, spec.model, input_tokens)
+        if rates is None:
+            logger.warning(
+                "newsletter_merge: %s has no known price — skipped", spec.model
+            )
+            continue
+        chain.append((roles.build_provider(spec), rates[:2]))
+    if not chain:
+        raise NewsletterMergeError(
+            "no model in the newsletter list of providers.yaml has a known price"
         )
-    if spec.provider == "gemini":
-        return GeminiProvider(spec.model, timeout=spec.timeout)
-    if spec.provider == "grok":
-        return GrokProvider(spec.model, timeout=spec.timeout)
-    raise ValueError(f"unknown provider: {spec.provider!r}")
+    return chain
 
 
 def _build_engagement_providers(
@@ -174,20 +139,14 @@ def _build_engagement_providers(
 ) -> tuple[list[list[LLMProvider]], list[LLMProvider]]:
     """Build the FairParallelPanel provider lists for the engagement-image concept.
 
-    Reuses providers.yaml's existing panelists/aggregator schema (Spec 041 FR-002)
-    when supplied; otherwise falls back to the same hardcoded defaults
-    core/runner.py uses for every other FairParallelPanel agent.
+    Reuses the panelists and aggregator of providers.yaml (Spec 041 FR-002).
     """
-    if providers_config is not None:
-        panelist_providers = [
-            [_build_provider(s, panelist=True) for s in slot]
-            for slot in providers_config.panelists
-        ]
-        aggregator_providers = [_build_provider(s) for s in providers_config.aggregator]
-        return panelist_providers, aggregator_providers
-    return [[p] for p in _DEFAULT_PANELIST_PROVIDERS], list(
-        _DEFAULT_AGGREGATOR_PROVIDERS
-    )
+    config = providers_config or roles.active()
+    panelist_providers = [
+        [roles.build_provider(s, panelist=True) for s in slot]
+        for slot in config.panelists
+    ]
+    return panelist_providers, [roles.build_provider(s) for s in config.aggregator]
 
 
 def generate_engagement_image(
@@ -256,13 +215,12 @@ def merge_edition(
         engagement_image_path, engagement_cost = generate_engagement_image(
             stories, edition_dir, providers_config
         )
-    chain = build_fallback_chain()
+    combined_text = "\n\n".join(story.text for story in stories)
+    chain = build_fallback_chain(len(combined_text) // _CHARS_PER_TOKEN_ESTIMATE)
     # The priciest candidate in the *whole* chain sets the estimate's rate, so the
     # published total is a true upper bound no matter which model actually
-    # succeeds — chain order is cheapest-first per tier, not globally, so this
-    # must scan every entry rather than assume the last one is the most expensive.
+    # succeeds — the chain is in the operator's order, so every entry is scanned.
     priciest_rate = max((rate for _, rate in chain), key=lambda r: r[0] + r[1])
-    combined_text = "\n\n".join(story.text for story in stories)
     merge_estimate = estimate_merge_call_cost(priciest_rate, combined_text, max_tokens)
     image_costs_total = sum(story.image_generator_cost_usd for story in stories)
     total_estimate = image_costs_total + merge_estimate + engagement_cost

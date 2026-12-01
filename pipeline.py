@@ -4,37 +4,21 @@ import os
 import random
 import sys
 from datetime import datetime
-from pathlib import Path
 
 from dotenv import load_dotenv
 from google.genai.errors import APIError as GeminiAPIError
 
 from agents import trend_scout
-from core import trace
+from core import model_selection, trace
 from core.config_loader import (
     load_communities,
     load_humor_config,
-    load_providers_config,
     sanitize_path_segment,
 )
 from core.runner import run_pipeline
 from core.types import CartoonLayout, StrategyBrief
 
 logger = logging.getLogger(__name__)
-
-
-def _find_providers_config() -> str | None:
-    """Return path to providers.yaml using standard lookup order, or None.
-
-    Order: ./providers.yaml (project/dev) → ~/.gata/providers.yaml (user install).
-    """
-    local = Path("providers.yaml")
-    if local.exists():
-        return str(local.resolve())
-    user = Path.home() / ".gata" / "providers.yaml"
-    if user.exists():
-        return str(user)
-    return None
 
 
 def _research_output_path(topic: str) -> str:
@@ -59,6 +43,26 @@ def _resolve_layout(args, community=None) -> CartoonLayout | None:
             return CartoonLayout(panels=community.panels, direction=community.layout)
         return None
     return CartoonLayout(panels=args.panels, direction=args.layout)
+
+
+def _needed_roles(args: argparse.Namespace) -> list[str]:
+    """The roles this command cannot run without."""
+    needed = ["panelists", "aggregator"]
+    if not args.research_only and not args.image_prompt_only:
+        needed += ["image", "image_check"]
+    if not args.research_only and not args.direct:
+        needed.append("audience")
+    # Topics are looked for, or a free-text community is interpreted
+    named = args.community is None
+    if args.community and os.path.exists("communities.yaml"):
+        try:
+            communities = load_communities("communities.yaml")
+        except ValueError:
+            communities = []  # reported properly where the file is next read
+        named = any(c.name == args.community for c in communities)
+    if args.topic is None or not named:
+        needed.append("topics")
+    return needed
 
 
 def main() -> None:
@@ -99,7 +103,10 @@ def main() -> None:
     parser.add_argument(
         "--providers",
         metavar="PATH",
-        help="path to providers.yaml — overrides built-in LLM/model assignments",
+        help=(
+            "path to providers.yaml (default: ./providers.yaml, then"
+            " ~/.gata/providers.yaml); it is rewritten when a model or price changes"
+        ),
     )
     parser.add_argument(
         "--linkedin-post",
@@ -215,21 +222,6 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
         sys.exit(1)
     if humor:
         logger.info("humor config loaded from humor.yaml")
-    providers_config = None
-    providers_path = args.providers or _find_providers_config()
-    if providers_path:
-        try:
-            providers_config = load_providers_config(providers_path)
-            if providers_config is None:
-                if args.providers:
-                    # Explicit --providers flag pointing to a missing file is an error.
-                    logger.error("providers config not found: %s", providers_path)
-                    sys.exit(1)
-            else:
-                logger.info("providers config loaded from %s", providers_path)
-        except ValueError as exc:
-            logger.error("providers config error: %s", exc)
-            sys.exit(1)
     # Determine which mode the caller intended before applying constraints
     has_topic = args.topic is not None
     ctx_flags = (args.audience, args.language, args.tone)
@@ -265,6 +257,12 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
         sys.exit(1)
     if not gemini_key:
         logger.error("GEMINI_API_KEY is not set — cannot start pipeline")
+        sys.exit(1)
+    # Models are checked once, before the first model call of any mode (Spec 059)
+    try:
+        providers_config = model_selection.prepare(args.providers, _needed_roles(args))
+    except (model_selection.SelectionError, ValueError) as exc:
+        logger.error("providers config error: %s", exc)
         sys.exit(1)
     # All preflight checks passed — branch into the appropriate mode
     if has_topic and not args.community:

@@ -1,0 +1,92 @@
+# providers.yaml — which models each role uses.
+#
+# Each list is tried top to bottom: if a model fails, the next one is used, even from
+# another provider. Every panelist slot is its own list. To change a default, put a
+# `#` in front of one line and remove it from another.
+#
+# At the start of every command the program checks the providers. A model that no
+# longer exists is replaced by one of the same provider and tier that is stable and
+# priced, and this file is rewritten. This header, the order, every `timeout` and
+# your active lines are kept; other comments inside the lists are the program's own.
+# Prices are USD per 1M tokens (short prompts). Every model and price is listed in
+# models.yaml, beside this file.
+#
+# panelists, aggregator and newsletter (tried in written order) take claude, gemini
+# or grok; audience, topics, image and image_check take gemini only. A Grok model in
+# a panelist list should not also be in the aggregator list.
+#
+# Optional `timeout` (seconds) on a panelists or aggregator entry limits that call;
+# a model that exceeds it is abandoned and the next one gets its own limit. Example:
+#   - {provider: grok, model: grok-4.3, timeout: 20.0}
+# Starting values from observed latencies: claude-sonnet-5-5 25, grok-4.3 20,
+# grok-4.20-0309-non-reasoning 12, gemini-3.5-flash-lite 15, gemini-3.8-flash 30.
+
+panelists:
+  - # slot 1
+    - {provider: claude, model: claude-sonnet-5-5}                  # $2.00 in, $10.00 out per 1M tokens
+    # - {provider: claude, model: claude-haiku-5-5}                 # $0.10 in, $0.50 out
+    # - {provider: claude, model: claude-opus-5-5}                  # $4.00 in, $20.00 out
+    # - {provider: claude, model: claude-fable-5-2}                 # $8.00 in, $40.00 out
+    # - {provider: gemini, model: gemini-3.8-flash}                 # $0.75 in, $3.75 out
+    # - {provider: grok, model: grok-4.7}                           # $2.00 in, $6.00 out
+    - {provider: gemini, model: gemini-3.5-flash-lite}              # $0.30 in, $2.50 out per 1M tokens
+    - {provider: grok, model: grok-4.20-0309-non-reasoning}         # $1.25 in, $2.50 out per 1M tokens
+  - # slot 2
+    - {provider: grok, model: grok-4.20-0309-non-reasoning}         # $1.25 in, $2.50 out per 1M tokens
+    # - {provider: claude, model: claude-sonnet-5-5}                # $2.00 in, $10.00 out
+    # - {provider: claude, model: claude-opus-5-5}                  # $4.00 in, $20.00 out
+    # - {provider: claude, model: claude-fable-5-2}                 # $8.00 in, $40.00 out
+    # - {provider: gemini, model: gemini-3.8-flash}                 # $0.75 in, $3.75 out
+    # - {provider: grok, model: grok-4.7}                           # $2.00 in, $6.00 out
+    - {provider: gemini, model: gemini-3.5-flash-lite}              # $0.30 in, $2.50 out per 1M tokens
+    - {provider: claude, model: claude-haiku-5-5}                   # $0.10 in, $0.50 out per 1M tokens
+  - # slot 3
+    - {provider: gemini, model: gemini-3.5-flash-lite}              # $0.30 in, $2.50 out per 1M tokens
+    # - {provider: claude, model: claude-sonnet-5-5}                # $2.00 in, $10.00 out
+    # - {provider: claude, model: claude-opus-5-5}                  # $4.00 in, $20.00 out
+    # - {provider: claude, model: claude-fable-5-2}                 # $8.00 in, $40.00 out
+    # - {provider: gemini, model: gemini-3.8-flash}                 # $0.75 in, $3.75 out
+    # - {provider: grok, model: grok-4.7}                           # $2.00 in, $6.00 out
+    - {provider: grok, model: grok-4.20-0309-non-reasoning}         # $1.25 in, $2.50 out per 1M tokens
+    - {provider: claude, model: claude-haiku-5-5}                   # $0.10 in, $0.50 out per 1M tokens
+
+aggregator:
+  - {provider: grok, model: grok-4.3}                               # $1.25 in, $2.50 out per 1M tokens
+  # - {provider: claude, model: claude-haiku-5-5}                   # $0.10 in, $0.50 out
+  # - {provider: claude, model: claude-opus-5-5}                    # $4.00 in, $20.00 out
+  # - {provider: claude, model: claude-fable-5-2}                   # $8.00 in, $40.00 out
+  # - {provider: gemini, model: gemini-3.5-flash-lite}              # $0.30 in, $2.50 out
+  # - {provider: grok, model: grok-4.7}                             # $2.00 in, $6.00 out
+  - {provider: claude, model: claude-sonnet-5-5}                    # $2.00 in, $10.00 out per 1M tokens
+  - {provider: gemini, model: gemini-3.8-flash}                     # $0.75 in, $3.75 out per 1M tokens
+
+newsletter:
+  - {provider: gemini, model: gemini-3.1-flash-lite}                # $0.25 in, $1.50 out per 1M tokens
+  # - {provider: claude, model: claude-fable-5-2}                   # $8.00 in, $40.00 out
+  # - {provider: grok, model: grok-4.7}                             # $2.00 in, $6.00 out
+  - {provider: gemini, model: gemini-3.5-flash-lite}                # $0.30 in, $2.50 out per 1M tokens
+  - {provider: gemini, model: gemini-3.8-flash}                     # $0.75 in, $3.75 out per 1M tokens
+  - {provider: gemini, model: gemini-3.1-pro-preview}               # $2.00 in, $12.00 out per 1M tokens
+  - {provider: claude, model: claude-haiku-5-5}                     # $0.10 in, $0.50 out per 1M tokens
+  - {provider: grok, model: grok-4.20-0309-non-reasoning}           # $1.25 in, $2.50 out per 1M tokens
+  - {provider: grok, model: grok-4.3}                               # $1.25 in, $2.50 out per 1M tokens
+  - {provider: grok, model: grok-4.5}                               # $2.00 in, $6.00 out per 1M tokens
+  - {provider: claude, model: claude-sonnet-5-5}                    # $2.00 in, $10.00 out per 1M tokens
+  - {provider: claude, model: claude-opus-5-5}                      # $4.00 in, $20.00 out per 1M tokens
+
+audience:
+  - {provider: gemini, model: gemini-3.5-flash-lite}                # $0.30 in, $2.50 out per 1M tokens
+  - {provider: gemini, model: gemini-3.8-flash}                     # $0.75 in, $3.75 out per 1M tokens
+
+topics:
+  - {provider: gemini, model: gemini-3.5-flash-lite}                # $0.30 in, $2.50 out per 1M tokens
+  # - {provider: gemini, model: gemini-3.8-flash}                   # $0.75 in, $3.75 out
+
+image:
+  - {provider: gemini, model: gemini-3.1-flash-image}               # $0.50 in, $60.00 out per 1M tokens
+  # - {provider: gemini, model: gemini-3.1-flash-lite-image}        # $0.25 in, $30.00 out
+  - {provider: gemini, model: gemini-3-pro-image}                   # $2.00 in, $120.00 out per 1M tokens
+
+image_check:
+  - {provider: gemini, model: gemini-3.8-flash}                     # $0.75 in, $3.75 out per 1M tokens
+  - {provider: gemini, model: gemini-3.5-flash-lite}                # $0.30 in, $2.50 out per 1M tokens

@@ -7,7 +7,15 @@ import pytest
 import agents.trend_scout as _ts_module
 from agents.sources.base import SourceAdapter
 from agents.trend_scout import get_topics
-from core.types import Community, Headline, NewsSource, StrategyBrief
+from core import roles
+from core.types import (
+    Community,
+    Headline,
+    ModelSpec,
+    NewsSource,
+    ProvidersConfig,
+    StrategyBrief,
+)
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -648,3 +656,38 @@ def test_get_topics_for_description_uses_inferred_sources_not_defaults():
             )
     call_community = stub_adapter.fetch.call_args.args[0]
     assert call_community.news_sources == inferred_sources
+
+
+# ---------------------------------------------------------------------------
+# topic models come from providers.yaml (Spec 059)
+# ---------------------------------------------------------------------------
+
+
+def test_topic_discovery_falls_back_through_the_configured_models():
+    # The topics role takes its models from providers.yaml, first to last.
+    roles.activate(
+        ProvidersConfig(
+            panelists=[],
+            aggregator=[],
+            topics=[ModelSpec("gemini", "first"), ModelSpec("gemini", "second")],
+        )
+    )
+    reply = MagicMock(
+        text='{"target_audience": "a", "output_language": "English", "tone": "dry"}'
+    )
+    client = MagicMock()
+    client.models.generate_content.side_effect = [RuntimeError("down"), reply]
+    with patch("agents.trend_scout.get_gemini_client", return_value=client):
+        brief = _ts_module.infer_brief_from_description("people")
+    calls = client.models.generate_content.call_args_list
+    assert [c.kwargs["model"] for c in calls] == ["first", "second"]
+    assert brief.target_audience == "a"
+
+
+def test_topic_discovery_raises_when_every_model_fails():
+    # With no model answering, the caller must still get the error and fall back.
+    client = MagicMock()
+    client.models.generate_content.side_effect = RuntimeError("down")
+    with patch("agents.trend_scout.get_gemini_client", return_value=client):
+        with pytest.raises(RuntimeError, match="down"):
+            _ts_module.infer_brief_from_description("people")

@@ -5,6 +5,10 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["agents*", "core*", "llm*"]
 
+[tool.setuptools.package-data]
+# The preferred models and model facts shipped with the program (Spec 059)
+core = ["providers.yaml", "models.yaml"]
+
 
 [tool.ruff]
 line-length = 88

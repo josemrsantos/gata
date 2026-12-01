@@ -182,9 +182,7 @@ def test_merge_marks_a_listed_but_retired_model_discontinued():
     catalog = _catalog()
     catalog.merge(
         "claude",
-        _result(
-            listed={"m": Listed()}, retirement={"m": Retirement(retired=True)}
-        ),
+        _result(listed={"m": Listed()}, retirement={"m": Retirement(retired=True)}),
     )
     assert catalog.get("claude", "m").discontinued
 
@@ -205,6 +203,15 @@ def test_failed_check_still_records_prices_of_known_models():
     )
     assert catalog.get("claude", "m").price == Price(2.0, 2.0)
     assert catalog.get("claude", "new") is None
+
+
+def test_listed_but_unrecorded_model_is_not_marked_discontinued():
+    # A model the provider lists is not gone just because it is of another kind.
+    catalog = _catalog(m=ModelRecord())
+    result = _result(listed={})
+    result.unrecorded = {"m"}
+    catalog.merge("claude", result)
+    assert not catalog.get("claude", "m").discontinued
 
 
 def test_unanswered_lookup_is_not_marked_discontinued():

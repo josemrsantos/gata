@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agents import agent_explainer
+from core import roles
 from core.types import ConversationLog, EnrichedBrief, RunTelemetry
 
 if TYPE_CHECKING:
@@ -126,17 +127,14 @@ def write_bundle(
     if log_lines:
         _write_text(bundle_dir / "run.log", "\n".join(log_lines))
     if include_html and enriched_brief is not None and image_prompt is not None:
-        # Use providers supplied by caller; fall back to hardcoded defaults if absent.
+        # Use providers supplied by caller; fall back to the command's roles.
         if panelist_providers is None or aggregator_providers is None:
-            from llm import ClaudeProvider, GeminiProvider, GrokProvider
-            from llm.claude import PANELIST_CLAUDE_EFFORT
-
+            config = roles.active()
             panelist_providers = [
-                [ClaudeProvider("claude-sonnet-5-5", effort=PANELIST_CLAUDE_EFFORT)],
-                [GrokProvider("grok-4.20-0309-non-reasoning")],
-                [GeminiProvider("gemini-3.5-flash-lite")],
+                [roles.build_provider(s, panelist=True) for s in slot]
+                for slot in config.panelists
             ]
-            aggregator_providers = [GrokProvider("grok-4.3")]
+            aggregator_providers = [roles.build_provider(s) for s in config.aggregator]
         try:
             in_lang_html, english_html = agent_explainer.generate_html(
                 enriched_brief,

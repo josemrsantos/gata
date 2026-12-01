@@ -415,3 +415,17 @@ def test_evaluate_logs_verdict_at_info(tmp_path, caplog):
     caplog.set_level(logging.INFO, logger="agents.agent_image_evaluator")
     evaluate(image_path, _CONCEPT, _BRIEF, providers)
     assert any("APPROVED" in r.message for r in caplog.records)
+
+
+def test_evaluation_cost_includes_thinking_tokens(tmp_path):
+    # Thinking tokens are charged, so the evaluator's cost must include them.
+    meta = MagicMock(
+        prompt_token_count=100, candidates_token_count=80, thoughts_token_count=40
+    )
+    provider = _make_provider(
+        "gemini-test", _make_response(_NOT_FUNNY_JSON, usage_metadata=meta)
+    )
+    image = tmp_path / "c.png"
+    image.write_bytes(b"png")
+    evaluate(str(image), MagicMock(), MagicMock(), [provider])
+    provider.compute_cost.assert_called_once_with(100, 120, 40)

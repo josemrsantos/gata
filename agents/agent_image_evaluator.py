@@ -16,6 +16,7 @@ from core.types import (
     TokenUsage,
 )
 from llm import GeminiProvider
+from llm.gemini import token_counts
 
 logger = logging.getLogger(__name__)
 
@@ -188,15 +189,13 @@ def evaluate(
             last_exc = exc
             continue
         # Parse usage metadata defensively — absent on some Gemini models
-        meta = getattr(response, "usage_metadata", None)
-        in_tok = getattr(meta, "prompt_token_count", 0) or 0
-        out_tok = getattr(meta, "candidates_token_count", 0) or 0
+        in_tok, out_tok, thinking = token_counts(response)
         token_calls.append(
             TokenUsage(
                 model=model,
                 input_tokens=in_tok,
                 output_tokens=out_tok,
-                cost_usd=provider.compute_cost(in_tok, out_tok),
+                cost_usd=provider.compute_cost(in_tok, out_tok, thinking),
             )
         )
         evaluation = _parse_evaluation(response.text, model)

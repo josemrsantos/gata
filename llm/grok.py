@@ -41,9 +41,7 @@ def token_counts(response) -> tuple[int, int, int]:
         getattr(details, "reasoning_tokens", 0),
         getattr(usage, "total_tokens", 0),
     )
-    in_tok, out_tok, reasoning, total = (
-        n if isinstance(n, int) else 0 for n in counts
-    )
+    in_tok, out_tok, reasoning, total = (n if isinstance(n, int) else 0 for n in counts)
     if reasoning and total >= in_tok + out_tok + reasoning:
         out_tok += reasoning
     return in_tok, out_tok, reasoning

@@ -3,8 +3,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from agents.agent_cultural_strategist import _INFERENCE_MODELS, run
-from core.types import ConversationLog, EnrichedBrief, LoopOutput, StrategyBrief
+from agents.agent_cultural_strategist import infer_audiences, run
+from core import roles
+from core.types import (
+    ConversationLog,
+    EnrichedBrief,
+    LoopOutput,
+    ModelSpec,
+    ProvidersConfig,
+    StrategyBrief,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -14,10 +22,26 @@ def _mock_infer_mood():
         yield
 
 
-def test_inference_models_excludes_dead_gemini_2_0_flash():
-    # gemini-2.0-flash was shut down by Google on 2026-06-01 — it must not remain
-    # in the audience-inference fallback chain, or that fallback hard-fails.
-    assert "gemini-2.0-flash" not in _INFERENCE_MODELS
+def _use_audience_models(*names):
+    config = ProvidersConfig(
+        panelists=[],
+        aggregator=[],
+        audience=[ModelSpec("gemini", name) for name in names],
+    )
+    roles.activate(config)
+
+
+def test_audience_inference_tries_the_configured_models_in_order():
+    # The audience role's models come from providers.yaml, first to last.
+    _use_audience_models("first-model", "second-model")
+    client = MagicMock()
+    client.models.generate_content.side_effect = RuntimeError("down")
+    with patch(
+        "agents.agent_cultural_strategist.get_gemini_client", return_value=client
+    ):
+        infer_audiences("topic")
+    calls = client.models.generate_content.call_args_list
+    assert [c.kwargs["model"] for c in calls] == ["first-model", "second-model"]
 
 
 _SEED = StrategyBrief(

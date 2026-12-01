@@ -1,9 +1,12 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from core import roles
 from core.types import (
     AgentTelemetry,
     ConversationLog,
     ConversationTurn,
+    ModelSpec,
+    ProvidersConfig,
     RunTelemetry,
     TokenUsage,
 )
@@ -922,3 +925,27 @@ def test_write_bundle_overwrites_existing_image_prompt_file(tmp_path):
         image_prompt_file="new",
     )
     assert (bundle / "image_prompt.txt").read_text() == "new"
+
+
+def test_explainer_without_providers_uses_the_active_roles(tmp_path):
+    # Called without providers, the explainer must still follow providers.yaml.
+    from core.bundle_writer import write_bundle
+
+    spec = ModelSpec("claude", "claude-sonnet-5-5")
+    roles.activate(ProvidersConfig(panelists=[[spec]], aggregator=[spec]))
+    with patch(
+        "core.bundle_writer.agent_explainer.generate_html", return_value=("a", "b")
+    ) as generate:
+        write_bundle(
+            str(tmp_path / "c.png"),
+            None,
+            None,
+            MagicMock(),
+            "prompt",
+            include_html=True,
+        )
+    kwargs = generate.call_args.kwargs
+    assert [[p.model_id for p in s] for s in kwargs["panelist_providers"]] == [
+        ["claude-sonnet-5-5"]
+    ]
+    assert [p.model_id for p in kwargs["aggregator_providers"]] == ["claude-sonnet-5-5"]

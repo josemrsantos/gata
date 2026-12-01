@@ -24,42 +24,42 @@ makes it pass. Every test has a one-sentence comment (RULE 3).
 
 **Independent test**: a temporary copy with a renamed model runs with one replacement.
 
-- [ ] T008 [US1] Tests in `tests/test_model_selection.py`: what counts as discontinued (FR-003, FR-004); candidate rules (FR-008, FR-009: tier from record else name, operator tier, Google named replacement); ranking (FR-010); Grok panelist never an aggregator model, aggregator first (FR-011); timeout kept (FR-012); one warning per announced shutdown (FR-005); no candidate: skipped, emptied list handling, needed role stops the command; no duplicate in a list; every shipped active model renamed in turn is replaced (SC-001)
-- [ ] T009 [P] [US1] Tests in `tests/test_roles.py` and `tests/test_providers_config.py`: new sections read, wrong provider rejected naming the section (FR-014), missing sections filled from the shipped file, file lookup order, provider building and effort for panelists
-- [ ] T010 [US1] Extend `core/types.py` and `core/config_loader.py`; create `core/roles.py` and `core/providers.yaml` (FR-013 preferred models, Haiku 5.5)
-- [ ] T011 [US1] Create `core/model_selection.py` (`prepare()`, rules, screen and debug lines; FR-001, FR-023, FR-024)
-- [ ] T012 [US1] Tests: agents take models from roles (`tests/test_agent_cultural_strategist.py`, `tests/test_trend_scout.py`, `tests/test_image_generation.py`, `tests/test_newsletter_merge.py`, `tests/test_agent_linkedin_post.py`, `tests/test_agent_image_evaluator.py`, `tests/test_bundle_writer.py`, `tests/test_agent_satirist.py`); newsletter chain follows written order and skips unpriced models; research and evaluator costs include thinking and long prices; no string value in the code of `agents/`, `core/`, `llm/`, `pipeline.py`, `newsletter_merge.py` is a model name; comments and docstrings are not read (SC-007)
-- [ ] T013 [US1] Change `core/runner.py`, `core/newsletter_merge.py`, `core/bundle_writer.py`, `core/image_generation.py`, `agents/agent_cultural_strategist.py`, `agents/trend_scout.py`, `agents/agent_linkedin_post.py`, `agents/agent_image_evaluator.py` to use roles and catalog costs
-- [ ] T014 [US1] Tests in `tests/test_trace.py`: usage line prices from the catalog and shows thinking tokens
-- [ ] T015 [US1] Update `core/trace.py`
-- [ ] T016 [US1] Tests in `tests/test_pipeline.py`, `tests/test_cli.py`, `tests/test_newsletter_merge.py`: one check per command before any model call, with the right needed roles; `gata` passes the file's models; missing `--providers` file errors; selection errors exit 1; selection warnings reach every `run.log`; `conftest.py` switches the check and network off
-- [ ] T017 [US1] Call the check from `pipeline.py`, `core/cli.py`, `newsletter_merge.py`; add notices to `run.log` in `core/runner.py`
+- [X] T008 [US1] Tests in `tests/test_model_selection.py`: what counts as discontinued (FR-003, FR-004); candidate rules (FR-008, FR-009: tier from record else name, operator tier, Google named replacement); ranking (FR-010); Grok panelist never an aggregator model, aggregator first (FR-011); timeout kept (FR-012); one warning per announced shutdown (FR-005); no candidate: skipped, emptied list handling, needed role stops the command; no duplicate in a list; every shipped active model renamed in turn is replaced (SC-001)
+- [X] T009 [P] [US1] Tests in `tests/test_roles.py` and `tests/test_providers_config.py`: new sections read, wrong provider rejected naming the section (FR-014), missing sections filled from the shipped file, file lookup order, provider building and effort for panelists
+- [X] T010 [US1] Extend `core/types.py` and `core/config_loader.py`; create `core/roles.py` and `core/providers.yaml` (FR-013 preferred models, Haiku 5.5)
+- [X] T011 [US1] Create `core/model_selection.py` (`prepare()`, rules, screen and debug lines; FR-001, FR-023, FR-024)
+- [X] T012 [US1] Tests: agents take models from roles (`tests/test_agent_cultural_strategist.py`, `tests/test_trend_scout.py`, `tests/test_image_generation.py`, `tests/test_newsletter_merge.py`, `tests/test_agent_linkedin_post.py`, `tests/test_agent_image_evaluator.py`, `tests/test_bundle_writer.py`, `tests/test_agent_satirist.py`); newsletter chain follows written order and skips unpriced models; research and evaluator costs include thinking and long prices; no string value in the code of `agents/`, `core/`, `llm/`, `pipeline.py`, `newsletter_merge.py` is a model name; comments and docstrings are not read (SC-007)
+- [X] T013 [US1] Change `core/runner.py`, `core/newsletter_merge.py`, `core/bundle_writer.py`, `core/image_generation.py`, `agents/agent_cultural_strategist.py`, `agents/trend_scout.py`, `agents/agent_linkedin_post.py`, `agents/agent_image_evaluator.py` to use roles and catalog costs
+- [X] T014 [US1] Tests in `tests/test_trace.py`: usage line prices from the catalog and shows thinking tokens
+- [X] T015 [US1] Update `core/trace.py`
+- [X] T016 [US1] Tests in `tests/test_pipeline.py`, `tests/test_cli.py`, `tests/test_newsletter_merge.py`: one check per command before any model call, with the right needed roles; `gata` passes the file's models; missing `--providers` file errors; selection errors exit 1; selection warnings reach every `run.log`; `conftest.py` switches the check and network off
+- [X] T017 [US1] Call the check from `pipeline.py`, `core/cli.py`, `newsletter_merge.py`; add notices to `run.log` in `core/runner.py`
 
 ## Phase 4: User Story 2 — change a default by moving a `#` (P1)
 
 **Independent test**: a two-line edit changes the model called; a second run changes nothing.
 
-- [ ] T018 [US2] Tests in `tests/test_providers_file.py`: layout of the contract; price on every active line; alternatives per tier and provider under the first active line, without active or barred models (FR-015); header, order, timeouts, replaced notes and discontinued lines kept; rewrite only on change, hand comments alone ignored; moving a `#` stays valid and is kept; second run byte-identical; atomic write, symlink and permissions kept; unwritable file warns; invalid file never rewritten (FR-016, FR-017, SC-002, SC-005)
-- [ ] T019 [US2] Create `core/providers_file.py` and wire it into `core/model_selection.py`
+- [X] T018 [US2] Tests in `tests/test_providers_file.py`: layout of the contract; price on every active line; alternatives per tier and provider under the first active line, without active or barred models (FR-015); header, order, timeouts, replaced notes and discontinued lines kept; rewrite only on change, hand comments alone ignored; moving a `#` stays valid and is kept; second run byte-identical; atomic write, symlink and permissions kept; unwritable file warns; invalid file never rewritten (FR-016, FR-017, SC-002, SC-005)
+- [X] T019 [US2] Create `core/providers_file.py` and wire it into `core/model_selection.py`
 
 ## Phase 5: User Story 3 — prices that can be trusted (P2)
 
 **Independent test**: entries match the price pages; reports match trace tokens.
 
-- [ ] T020 [US3] Tests in `tests/test_model_selection.py`: `models.yaml` created beside the file in use from the shipped copy, refreshed, rewritten only on change, invalid file left alone with a warning; unreadable price or retirement page keeps recorded facts and warns; a configured model whose price a page no longer gives keeps it and warns; configured model without any price warns once; `models.yaml` replaced in one step; Grok overlap warning
-- [ ] T021 [US3] Complete `core/model_selection.py`; generate `core/models.yaml` from the real sources (free calls); package data in `pyproject.toml`; root `models.yaml` in `.gitignore`
-- [ ] T022 [US3] Tests in `tests/test_default_models.py`: shipped preferred models match FR-013, each is priced, tiered where needed and not discontinued in the shipped `models.yaml`; root `providers.yaml` loads
+- [X] T020 [US3] Tests in `tests/test_model_selection.py`: `models.yaml` created beside the file in use from the shipped copy, refreshed, rewritten only on change, invalid file left alone with a warning; unreadable price or retirement page keeps recorded facts and warns; a configured model whose price a page no longer gives keeps it and warns; configured model without any price warns once; `models.yaml` replaced in one step; Grok overlap warning
+- [X] T021 [US3] Complete `core/model_selection.py`; generate `core/models.yaml` from the real sources (free calls); package data in `pyproject.toml`; root `models.yaml` in `.gitignore`
+- [X] T022 [US3] Tests in `tests/test_default_models.py`: shipped preferred models match FR-013, each is priced, tiered where needed and not discontinued in the shipped `models.yaml`; root `providers.yaml` loads
 
 ## Phase 6: User Story 4 — start without a configuration file (P2)
 
 **Independent test**: empty `HOME` and folder: both files created and named.
 
-- [ ] T023 [US4] Tests in `tests/test_model_selection.py`: no file anywhere creates `~/.gata/providers.yaml` and `models.yaml` after selection with the shipped header; failure to write still runs; explicit missing path errors (FR-018)
-- [ ] T024 [US4] Complete creation in `core/model_selection.py`
+- [X] T023 [US4] Tests in `tests/test_model_selection.py`: no file anywhere creates `~/.gata/providers.yaml` and `models.yaml` after selection with the shipped header; failure to write still runs; explicit missing path errors (FR-018)
+- [X] T024 [US4] Complete creation in `core/model_selection.py`
 
 ## Phase 7: Live checks, documents, release
 
-- [ ] T025 Update the root `providers.yaml`: new header text, then the program's own writer
+- [X] T025 Update the root `providers.yaml`: new header text, then the program's own writer
 - [ ] T026 Live runs of [quickstart.md](quickstart.md) on temporary copies, total at most $2.00; check SC-003, SC-005, SC-006; record results in `quickstart.md`
 - [ ] T027 [P] Constitution v1.8 §1, log and record (approved wording, dated 2026-12-01); update `tests/test_constitution_models.py` (a file §1 names may sit at the root or in `core/`, because the root `models.yaml` is a working file)
 - [ ] T028 [P] `CLAUDE.md` row; `TODO.md` removal and replaced bullet (approved wording)

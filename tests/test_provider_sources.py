@@ -109,6 +109,14 @@ def test_gemini_list_records_text_and_image_models_only():
         assert name not in listed, name
 
 
+def test_listed_models_that_are_not_recorded_still_count_as_existing(web):
+    # A speech model is not recorded, but it exists and must not look discontinued.
+    web()
+    result = ps.collect(KEYS, [], TODAY)["gemini"]
+    assert "gemini-3.8-flash-tts" in result.unrecorded
+    assert "gemini-3.8-flash" not in result.unrecorded
+
+
 def test_grok_list_gives_aliases_prices_and_release_date():
     # xAI publishes names, prices and the long-prompt threshold in one list.
     listed, prices = ps.parse_grok_models(_json("xai_models.json")["models"])

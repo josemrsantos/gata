@@ -6,28 +6,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from core import trace
-from core.config_loader import load_providers_config
+from core import model_selection, trace
 from core.newsletter_merge import NewsletterMergeError, merge_edition, write_output
 
 logger = logging.getLogger(__name__)
 
 _REQUIRED_KEYS = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "XAI_API_KEY")
 _NOTIFICATION_FILENAME = "edition_notification.txt"
-
-
-def _find_providers_config() -> str | None:
-    """Return path to providers.yaml using the same lookup order as pipeline.py.
-
-    Order: ./providers.yaml (project/dev) → ~/.gata/providers.yaml (user install).
-    """
-    local = Path("providers.yaml")
-    if local.exists():
-        return str(local.resolve())
-    user = Path.home() / ".gata" / "providers.yaml"
-    if user.exists():
-        return str(user)
-    return None
 
 
 def main() -> None:
@@ -96,16 +81,15 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
     if missing:
         logger.error("missing required credentials: %s", ", ".join(missing))
         sys.exit(1)
-    providers_config = None
-    providers_path = _find_providers_config()
-    if providers_path:
-        try:
-            providers_config = load_providers_config(providers_path)
-        except ValueError as exc:
-            logger.error("providers config error: %s", exc)
-            sys.exit(1)
-    if providers_config is None:
-        logger.debug("providers: built-in defaults")
+    # Models are checked once, before the first model call (Spec 059)
+    needed = ["newsletter"]
+    if not args.no_image:
+        needed += ["panelists", "aggregator", "image"]
+    try:
+        providers_config = model_selection.prepare(None, needed)
+    except (model_selection.SelectionError, ValueError) as exc:
+        logger.error("providers config error: %s", exc)
+        sys.exit(1)
     edition_dir = Path(args.edition_folder)
     output_path = (
         Path(args.output) if args.output else edition_dir / "merged_linkedin_post.md"

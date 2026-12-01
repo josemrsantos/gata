@@ -7,6 +7,8 @@ import httpx
 import pytest
 
 from agents import agent_linkedin_post as alp
+from core import model_catalog
+from core.model_catalog import Catalog, LongPrice, ModelRecord, Price
 from core.types import (
     AgentTelemetry,
     ConversationLog,
@@ -2365,3 +2367,61 @@ def test_warns_when_the_article_has_no_sources_section(caplog):
     with caplog.at_level(logging.WARNING):
         _generate_with(["claude-x", "grok-y", "gemini-z"], [digest, None, None])
     assert "no Sources section" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# research costs come from models.yaml (Spec 059 FR-025, FR-026)
+# ---------------------------------------------------------------------------
+
+
+def _price_every_provider():
+    price = Price(1.0, 10.0, long=LongPrice(1000, 2.0, 20.0))
+    model_catalog.activate(
+        Catalog(
+            {p: {"m": ModelRecord(price=price)} for p in ("claude", "gemini", "grok")}
+        )
+    )
+
+
+def test_gemini_research_cost_counts_thinking_and_long_prices():
+    # Research prompts grow long and think hard; both are billed.
+    _price_every_provider()
+    response = MagicMock(text="Findings.", candidates=[])
+    response.usage_metadata = MagicMock(
+        prompt_token_count=2000, candidates_token_count=100, thoughts_token_count=50
+    )
+    provider = MagicMock(model_id="m")
+    provider.client.models.generate_content.return_value = response
+    _, usage = alp._research_gemini(provider, "Topic: X")
+    assert usage.output_tokens == 150
+    assert usage.cost_usd == pytest.approx((2000 * 2.0 + 150 * 20.0) / 1e6)
+
+
+def test_claude_research_cost_uses_the_long_price():
+    # A search-heavy Claude prompt can cross the long-prompt threshold.
+    _price_every_provider()
+    block = MagicMock(type="text", text="Findings.", citations=[])
+    response = MagicMock(content=[block])
+    response.usage = MagicMock(input_tokens=2000, output_tokens=100)
+    provider = MagicMock(model_id="m")
+    provider.client.messages.create.return_value = response
+    _, usage = alp._research_claude(provider, "Topic: X")
+    assert usage.cost_usd == pytest.approx((2000 * 2.0 + 100 * 20.0) / 1e6)
+
+
+def test_grok_research_cost_counts_reasoning_once():
+    # xAI charges reasoning; whether it is already counted comes from the total.
+    _price_every_provider()
+    response = MagicMock(output=[], output_text="Findings.")
+    response.usage = MagicMock(
+        input_tokens=100,
+        output_tokens=10,
+        total_tokens=150,
+        output_tokens_details=MagicMock(reasoning_tokens=40),
+        spec=["input_tokens", "output_tokens", "total_tokens", "output_tokens_details"],
+    )
+    provider = MagicMock(model_id="m")
+    provider.client.responses.create.return_value = response
+    _, usage = alp._research_grok(provider, "Topic: X")
+    assert usage.output_tokens == 50
+    assert usage.cost_usd == pytest.approx((100 * 1.0 + 50 * 10.0) / 1e6)

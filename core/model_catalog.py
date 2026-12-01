@@ -106,6 +106,8 @@ class ProviderResult:
     problems: list[str] = field(default_factory=list)
     # Names whose existence could not be established either way
     unknown: set[str] = field(default_factory=set)
+    # Names the list holds that are of a kind no role can use
+    unrecorded: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -186,7 +188,8 @@ class Catalog:
                 record.replacement = row.replacement or record.replacement
             if listed is None or name in result.unknown:
                 continue
-            if name not in listed or (row is not None and row.retired):
+            missing = name not in listed and name not in result.unrecorded
+            if missing or (row is not None and row.retired):
                 record.discontinued = True
 
 
