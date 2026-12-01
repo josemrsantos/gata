@@ -274,7 +274,8 @@ folder); `gata`'s default audience, `uk-tech-engineers`, is also built in, so a 
 
 `providers.yaml` says which models each role uses; `models.yaml`, in the same folder,
 records every model the three providers offer and its price. `gata`, `pipeline.py` and
-`newsletter_merge.py` all read them. The file in use is the one named by `--providers`
+`newsletter_merge.py` all read them, as does Trend Scout run on its own
+(`python agents/trend_scout.py`). The file in use is the one named by `--providers`
 (`pipeline.py` only), else `./providers.yaml`, else `~/.gata/providers.yaml`. If there
 is none, `~/.gata/providers.yaml` is created from the preferred models.
 

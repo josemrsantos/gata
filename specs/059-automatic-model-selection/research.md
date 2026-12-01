@@ -44,6 +44,11 @@ thinking" output differently. Thinking tokens are counted once, as output tokens
 the text-and-thinking price. *Alternative rejected*: the image price (would overcharge
 up to 20 times).
 
+**Image replies' other output** — A real reply on 2026-12-01 had 1,768 output tokens,
+1,120 of them listed as picture and no thinking count. The rest is charged at the
+text-and-thinking price (FR-030). This follows the price page ($60 pictures, $3 text
+and thinking; $0.067 per 1K picture = 1,120 tokens); no bill has been compared.
+
 **Reasoning tokens** — Whether a reply's output count already includes reasoning is
 read from its own totals: they are added only when
 `total ≥ input + output + reasoning`. Seen in a real chat reply (2310 + 664 + 499 =

@@ -22,7 +22,7 @@ Live checks (paid, capped at $2.00 in total; copy the files, never use the origi
 For each paid run compare the cost report with the trace: tokens (input, output,
 thinking, reasoning) times the prices in `models.yaml` (SC-006).
 
-## Results, 2026-12-01 (temporary copies; about $0.71 of the $2.00 cap)
+## Results, 2026-12-01 (temporary copies; about $0.78 of the $2.00 cap)
 
 | Check | Result |
 |-------|--------|
@@ -33,4 +33,6 @@ thinking, reasoning) times the prices in `models.yaml` (SC-006).
 | Newsletter merge, two copies of one story | Completed, $0.17; 9 of 9 costs match |
 | Every source unreachable (broken proxy) | Same models as the file; `models.yaml` equals the shipped copy; one stale price comment corrected |
 | xAI research-style reply (`responses`) | Output count already includes reasoning (145, of which 144, total = input + output); not added again |
+| One image after FR-030 | $0.0684 for 12 in, 1,522 out (1,120 picture) |
+| `python agents/trend_scout.py` after FR-031 | Check ran, `models.yaml` created, topics listed |
 | `gemini-3.8-flash` reply | 2 answer tokens, 2,507 thinking tokens, reported apart; counted |

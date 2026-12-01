@@ -647,12 +647,12 @@ def _research_gemini(
         (s.title, s.url, s.title or _domain_from_url(s.url)) for s in raw_sources
     ]
     sources = _resolve_sources(candidates, provider_titles, do_fetch=True)
-    in_tok, out_tok, thinking = _gemini_tokens(response)
+    in_tok, out_tok, text_tok = _gemini_tokens(response)
     usage = TokenUsage(
         model=provider.model_id,
         input_tokens=in_tok,
         output_tokens=out_tok,
-        cost_usd=_gemini_compute_cost(provider.model_id, in_tok, out_tok, thinking),
+        cost_usd=_gemini_compute_cost(provider.model_id, in_tok, out_tok, text_tok),
     )
     logger.info(
         "linkedin_research: gemini (%s) succeeded — %d source(s), cost=$%.4f",

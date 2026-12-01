@@ -1,5 +1,6 @@
 import json
 import logging
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -7,7 +8,7 @@ import pytest
 import agents.trend_scout as _ts_module
 from agents.sources.base import SourceAdapter
 from agents.trend_scout import get_topics
-from core import roles
+from core import model_selection, roles
 from core.types import (
     Community,
     Headline,
@@ -691,3 +692,78 @@ def test_topic_discovery_raises_when_every_model_fails():
     with patch("agents.trend_scout.get_gemini_client", return_value=client):
         with pytest.raises(RuntimeError, match="down"):
             _ts_module.infer_brief_from_description("people")
+
+
+# ---------------------------------------------------------------------------
+# running Trend Scout on its own (Spec 059 FR-031)
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def standalone(tmp_path, monkeypatch):
+    """A folder and command line for `python agents/trend_scout.py`."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "communities.yaml").write_text(
+        "communities:\n  - name: known\n    target_audience: people\n"
+        "    output_language: English\n    tone: dry\n    topics: [AI]\n"
+    )
+    for name in ("GEMINI_API_KEY", "NEWSAPI_ORG_KEY"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(sys, "argv", ["trend_scout.py", "--community", "known"])
+    monkeypatch.setattr(_ts_module, "load_dotenv", lambda: False)
+    return tmp_path
+
+
+def _headlines():
+    return [Headline("A topic", "", "seed", "", 0.0)], "seed"
+
+
+def test_standalone_run_checks_the_models_before_finding_topics(standalone, capsys):
+    # Run on its own, Trend Scout must follow the same check as the other commands.
+    events = []
+    with (
+        patch(
+            "core.model_selection.prepare",
+            side_effect=lambda *args: events.append(("check", *args)),
+        ),
+        patch.object(
+            _ts_module,
+            "get_topics",
+            side_effect=lambda *a, **k: events.append("topics") or _headlines(),
+        ),
+    ):
+        _ts_module.main()
+    assert events == [("check", None, ["topics"]), "topics"]
+    assert "A topic" in capsys.readouterr().out
+
+
+def test_standalone_run_uses_the_topic_models_of_providers_yaml(standalone):
+    # The operator's chosen topic model must be the one used.
+    (standalone / "providers.yaml").write_text(
+        "panelists:\n  - - {provider: grok, model: p}\n"
+        "aggregator:\n  - {provider: grok, model: a}\n"
+        "topics:\n  - {provider: gemini, model: my-topic-model}\n"
+    )
+    used = []
+
+    def find(*args, **kwargs):
+        used.extend(spec.model for spec in roles.active().topics)
+        return _headlines()
+
+    with patch.object(_ts_module, "get_topics", side_effect=find):
+        _ts_module.main()
+    assert used == ["my-topic-model"]
+
+
+def test_standalone_run_stops_when_the_check_fails(standalone, caplog):
+    # With no usable model the command must stop before looking for topics.
+    error = model_selection.SelectionError("no usable model for topics")
+    with (
+        patch("core.model_selection.prepare", side_effect=error),
+        patch.object(_ts_module, "get_topics") as find,
+        pytest.raises(SystemExit) as exit_info,
+    ):
+        _ts_module.main()
+    assert exit_info.value.code == 1
+    find.assert_not_called()
+    assert "no usable model for topics" in caplog.text

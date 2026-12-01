@@ -1,10 +1,16 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from google.genai import types as genai_types
 
 from core import model_catalog
 from core.model_catalog import Catalog, ModelRecord, Price
-from llm.gemini import GeminiProvider, compute_cost
+from llm.gemini import (
+    GeminiProvider,
+    compute_cost,
+    thinking_and_picture,
+    token_counts,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -154,3 +160,56 @@ def test_generate_stop_reason_is_none_without_candidates():
         mock_client_fn.return_value.models.generate_content.return_value = fake_resp
         _, usage = provider.generate("system", [{"role": "user", "content": "go"}])
     assert usage.stop_reason is None
+
+
+# ---------------------------------------------------------------------------
+# picture tokens (Spec 059 FR-030)
+# ---------------------------------------------------------------------------
+
+
+def _image_reply(answer, picture=None, thoughts=None):
+    details = None
+    if picture is not None:
+        details = [
+            genai_types.ModalityTokenCount(
+                modality=genai_types.MediaModality.IMAGE, token_count=picture
+            )
+        ]
+    return genai_types.GenerateContentResponse(
+        usage_metadata=genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=743,
+            candidates_token_count=answer,
+            thoughts_token_count=thoughts,
+            candidates_tokens_details=details,
+        )
+    )
+
+
+def test_only_listed_picture_tokens_are_charged_at_the_picture_price():
+    # Real figures from 2026-12-01: 1,768 output tokens, of which 1,120 were picture.
+    reply = _image_reply(1768, picture=1120)
+    assert token_counts(reply) == (743, 1768, 648)
+    assert thinking_and_picture(reply) == (0, 1120)
+    cost = compute_cost("gemini-image", *token_counts(reply))
+    assert cost == pytest.approx((743 * 0.5 + 1120 * 60.0 + 648 * 3.0) / 1e6)
+
+
+def test_thinking_reported_apart_joins_the_text_priced_tokens():
+    # Thinking and any other non-picture output share the text price.
+    reply = _image_reply(1200, picture=1120, thoughts=100)
+    assert token_counts(reply) == (743, 1300, 180)
+    assert thinking_and_picture(reply) == (100, 1120)
+
+
+def test_reply_without_a_token_breakdown_is_charged_as_before():
+    # Without a breakdown the higher price is kept, so the cost is not understated.
+    reply = _image_reply(1768)
+    assert token_counts(reply) == (743, 1768, 0)
+    assert thinking_and_picture(reply) == (0, 0)
+
+
+def test_picture_count_larger_than_the_output_cannot_go_negative():
+    # An inconsistent reply must never produce a negative number of tokens.
+    reply = _image_reply(1000, picture=1120)
+    assert token_counts(reply) == (743, 1000, 0)
+    assert thinking_and_picture(reply) == (0, 1000)

@@ -949,3 +949,12 @@ def test_explainer_without_providers_uses_the_active_roles(tmp_path):
         ["claude-sonnet-5-5"]
     ]
     assert [p.model_id for p in kwargs["aggregator_providers"]] == ["claude-sonnet-5-5"]
+
+
+def test_summary_says_where_its_prices_come_from():
+    # Prices are read on every run, so the report must not claim they are old ones.
+    from core.bundle_writer import format_summary
+
+    text = format_summary(RunTelemetry())
+    assert "token prices recorded in models.yaml" in text
+    assert "time of coding" not in text

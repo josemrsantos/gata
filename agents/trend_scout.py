@@ -10,7 +10,7 @@ from google.genai import types as genai_types
 
 from agents.sources.base import SourceAdapter
 from agents.sources.newsapi import NewsApiAdapter
-from core import roles
+from core import model_selection, roles
 from core.config_loader import load_communities
 from core.types import Community, Headline, NewsSource, StrategyBrief
 from llm.gemini import get_gemini_client
@@ -389,7 +389,8 @@ def get_topics_for_description(
         return [], brief, "none"
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run Trend Scout on its own: print a community's topics."""
     load_dotenv()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
@@ -429,6 +430,13 @@ if __name__ == "__main__":
         print(f"ERROR: unknown community {args.community!r}", file=sys.stderr)
         sys.exit(1)
 
+    # Models are checked once, before the first model call (Spec 059)
+    try:
+        model_selection.prepare(None, ["topics"])
+    except (model_selection.SelectionError, ValueError) as exc:
+        logger.error("providers config error: %s", exc)
+        sys.exit(1)
+
     headlines, source = get_topics(community, n=args.top)
     if not headlines:
         print("No topics returned.", file=sys.stderr)
@@ -441,3 +449,7 @@ if __name__ == "__main__":
             prefix = f"{h.source} — " if h.source else ""
             print(f"   {prefix}{h.abstract}")
         print()
+
+
+if __name__ == "__main__":
+    main()

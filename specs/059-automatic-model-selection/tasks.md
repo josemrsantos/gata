@@ -91,3 +91,10 @@ and US4 add trust and first-run comfort. All ship in one PR.
 | F3 | MEDIUM | data-model recorded an `other` kind, more than FR-020 asks | data-model.md corrected |
 | F4 | LOW | A price dropped by a page, and one-step writing of `models.yaml`, had no stated test | T020 |
 | F5 | LOW | The SC-007 check did not say whether comments count | T012 |
+
+## Added at PR review (2026-12-01), tests first
+
+- [X] T032 Cost footnote names `models.yaml` (FR-029): `tests/test_bundle_writer.py`, `core/bundle_writer.py`
+- [X] T033 Picture tokens priced apart (FR-030): `tests/test_gemini_provider.py`, `tests/test_image_generation.py`, `tests/test_trace.py`, `llm/gemini.py`, `core/trace.py`
+- [X] T034 Stand-alone Trend Scout runs the check (FR-031): `tests/test_trend_scout.py`, `agents/trend_scout.py`
+- [X] T035 One live image and one live Trend Scout run; documents and PR updated

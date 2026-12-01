@@ -25,6 +25,11 @@
   answer tokens and 2,507 thinking tokens. Long-prompt prices and Google's 1 January
   2027 price change now apply by themselves, which replaces the manual price edit
   noted under v1.34.1.
+* **Image costs.** Only the tokens a reply lists as picture are charged at the picture
+  price; its other output was charged at that price too, which overstated one measured
+  image by about $0.04. The summary footnote now says prices come from `models.yaml`.
+* **Trend Scout on its own** (`python agents/trend_scout.py`) now runs the same check
+  and uses the `topics` models of `providers.yaml`.
 * **Governance.** Constitution v1.8 (§1): automatic replacement under stated rules.
 
 ## v1.35.0 (2026-11-30)

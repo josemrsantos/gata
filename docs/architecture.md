@@ -153,8 +153,9 @@ folder per audience, and `summary.txt` aggregates across all of them.
 
 ### Model selection (Spec 059)
 
-All three commands call `core/model_selection.prepare()` once, before their first
-model call, naming the roles they cannot run without.
+`gata`, `pipeline.py`, `newsletter_merge.py` and Trend Scout run on its own
+(`python agents/trend_scout.py`) call `core/model_selection.prepare()` once, before
+their first model call, naming the roles they cannot run without.
 
 ```mermaid
 flowchart TD
@@ -184,8 +185,10 @@ flowchart TD
 
 Agents never name a model: each reads its role from `core/roles.active()`, and every
 cost comes from `core/model_catalog` (each provider module's `token_counts()` counts
-Gemini thinking and Grok reasoning tokens once, as output). A model is **discontinued**
-only when a successfully read list lacks it (a Claude name is also looked up directly)
+Gemini thinking and Grok reasoning tokens once, as output). In a Gemini reply holding a
+picture, only the tokens listed as picture have the picture price.
+
+A model is **discontinued** only when a successfully read list lacks it (a Claude name is also looked up directly)
 or the provider says it is shut down or redirected. A replacement has the same provider
 and tier (Google's named successor also counts), is stable, priced, in the list and not
 already used there; it is ranked by announced life, price, release date and name. Tier

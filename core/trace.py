@@ -345,8 +345,15 @@ def _callers() -> str:
 
 def _usage_line(provider: str, model: str, response, trace: _TraceFile) -> str:
     # The same token counts the cost report uses; imported late to avoid a cycle.
-    counts = importlib.import_module(f"llm.{provider}").token_counts(response)
+    module = importlib.import_module(f"llm.{provider}")
+    counts = module.token_counts(response)
     tokens_in, tokens_out, thinking = counts
+    # Google lists picture tokens apart, and they have their own price
+    split = getattr(module, "thinking_and_picture", None)
+    picture = 0
+    if split is not None:
+        thinking, picture = split(response)
+    pictured = f" picture={picture}" if picture else ""
     stop = getattr(response, "stop_reason", None) or getattr(response, "status", None)
     choices = getattr(response, "candidates", None) or getattr(
         response, "choices", None
@@ -361,7 +368,8 @@ def _usage_line(provider: str, model: str, response, trace: _TraceFile) -> str:
     trace.add_cost(cost)
     shown = "unknown" if cost is None else f"${cost:.4f} (estimate)"
     return (
-        f"tokens in={tokens_in} out={tokens_out} thinking={thinking} cost={shown}"
+        f"tokens in={tokens_in} out={tokens_out} thinking={thinking}{pictured}"
+        f" cost={shown}"
         f" stop={stop if isinstance(stop, str) else 'not given'}"
     )
 

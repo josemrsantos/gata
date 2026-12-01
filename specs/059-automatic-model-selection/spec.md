@@ -282,6 +282,19 @@ panelists:
 - **Model record**: One entry in `models.yaml`.
 - **Tier**: The class within a provider inside which one model may replace another.
 
+### Added at PR review (2026-12-01)
+
+The project lead asked for these three findings of PR #52 to be fixed in it.
+
+- **FR-029**: The cost footnote of a run summary MUST say that figures are estimates
+  based on the token prices recorded in `models.yaml`.
+- **FR-030**: Where an image reply lists how many of its output tokens are picture,
+  only those are charged at the picture price; the rest of the output, thinking
+  included, at the text-and-thinking price. The trace entry shows the picture count.
+  A reply without that breakdown is charged at the picture price.
+- **FR-031**: Trend Scout run on its own (`python agents/trend_scout.py`) MUST follow
+  FR-001 and take its models from the `topics` section.
+
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes

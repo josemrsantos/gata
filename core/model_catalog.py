@@ -35,7 +35,10 @@ class LongPrice:
 
 @dataclass(frozen=True)
 class Price:
-    """USD per 1M tokens; `thinking` is set only where it differs from output."""
+    """USD per 1M tokens; `thinking` is the text-and-thinking output price.
+
+    It is set only where it differs from `output`, as on image models.
+    """
 
     input: float
     output: float
@@ -146,18 +149,22 @@ class Catalog:
         name: str,
         input_tokens: int,
         output_tokens: int,
-        thinking_tokens: int = 0,
+        text_tokens: int = 0,
         day: date | None = None,
     ) -> float:
-        """USD for one call; `output_tokens` includes the thinking tokens."""
+        """USD for one call.
+
+        `output_tokens` includes thinking; `text_tokens` is the part of it charged at
+        the text-and-thinking price.
+        """
         rates = self.rates(provider, name, input_tokens, day)
         if rates is None:
             return 0.0
         in_rate, out_rate, thinking_rate = rates
         return (
             input_tokens * in_rate
-            + (output_tokens - thinking_tokens) * out_rate
-            + thinking_tokens * thinking_rate
+            + (output_tokens - text_tokens) * out_rate
+            + text_tokens * thinking_rate
         ) / 1_000_000
 
     def merge(self, provider: str, result: ProviderResult) -> None:
@@ -354,6 +361,6 @@ def cost(
     name: str,
     input_tokens: int,
     output_tokens: int,
-    thinking_tokens: int = 0,
+    text_tokens: int = 0,
 ) -> float:
-    return active().cost(provider, name, input_tokens, output_tokens, thinking_tokens)
+    return active().cost(provider, name, input_tokens, output_tokens, text_tokens)

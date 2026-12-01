@@ -198,8 +198,8 @@ class ImageGeneration:
                     pass
                 raise
             # File is on disk; usage_metadata may be absent on some Gemini models.
-            in_tok, out_tok, thinking = token_counts(response)
-            cost_usd = compute_cost(model, in_tok, out_tok, thinking)
+            in_tok, out_tok, text_tok = token_counts(response)
+            cost_usd = compute_cost(model, in_tok, out_tok, text_tok)
             token_calls.append(
                 TokenUsage(
                     model=model,

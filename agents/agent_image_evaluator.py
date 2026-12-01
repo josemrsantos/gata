@@ -189,13 +189,13 @@ def evaluate(
             last_exc = exc
             continue
         # Parse usage metadata defensively — absent on some Gemini models
-        in_tok, out_tok, thinking = token_counts(response)
+        in_tok, out_tok, text_tok = token_counts(response)
         token_calls.append(
             TokenUsage(
                 model=model,
                 input_tokens=in_tok,
                 output_tokens=out_tok,
-                cost_usd=provider.compute_cost(in_tok, out_tok, thinking),
+                cost_usd=provider.compute_cost(in_tok, out_tok, text_tok),
             )
         )
         evaluation = _parse_evaluation(response.text, model)

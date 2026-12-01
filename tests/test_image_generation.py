@@ -522,3 +522,20 @@ def test_image_thinking_tokens_are_counted_and_charged(tmp_path):
     call = telemetry.calls[0]
     assert call.output_tokens == 1420
     assert call.cost_usd == pytest.approx(compute_cost(call.model, 500, 1420, 300))
+
+
+def test_image_report_charges_non_picture_tokens_at_the_text_price(tmp_path):
+    # The run's report must match the price per picture, not overstate it.
+    usage = _UsageMetadata(prompt_token_count=743, candidates_token_count=1768)
+    usage.candidates_tokens_details = [MagicMock(modality="IMAGE", token_count=1120)]
+    with patch("core.image_generation._gemini_client") as mock_client:
+        mock_client.models.generate_content.return_value = _make_gemini_response(
+            FAKE_PNG, usage_metadata=usage
+        )
+        _, telemetry = ImageGeneration().generate(
+            PROMPT, output_path=str(tmp_path / "c.png")
+        )
+    call = telemetry.calls[0]
+    assert call.output_tokens == 1768
+    # gemini-3.1-flash-image: $0.50 in, $60 per picture token, $3 for the rest
+    assert call.cost_usd == pytest.approx(0.0695155)

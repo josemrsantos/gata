@@ -255,6 +255,30 @@ def test_gemini_thinking_tokens_are_shown_and_priced(traced, monkeypatch):
     assert "tokens in=1000000 out=1000000 thinking=400000 cost=$3.0000" in _read(traced)
 
 
+def test_picture_tokens_are_shown_so_the_cost_can_be_recomputed(traced, monkeypatch):
+    # Pictures have their own price, so the entry must say how many tokens they are.
+    reply = genai_types.GenerateContentResponse(
+        usage_metadata=genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=1_000_000,
+            candidates_token_count=1_000_000,
+            candidates_tokens_details=[
+                genai_types.ModalityTokenCount(
+                    modality=genai_types.MediaModality.IMAGE, token_count=600_000
+                )
+            ],
+        )
+    )
+    monkeypatch.setattr(Models, "generate_content", lambda self, **kwargs: reply)
+    price = Price(1.0, 10.0, thinking=2.0)
+    model_catalog.activate(Catalog({"gemini": {"g": ModelRecord(price=price)}}))
+    with trace.session():
+        Models.generate_content(object(), model="g", contents="q")
+    assert (
+        "tokens in=1000000 out=1000000 thinking=0 picture=600000 cost=$7.8000"
+        in _read(traced)
+    )
+
+
 def test_unlisted_model_cost_is_unknown_not_zero(traced, monkeypatch):
     # A missing price must not look like a free call.
     _fake_claude(monkeypatch, lambda kwargs: _claude_reply("ok", "claude-new"))

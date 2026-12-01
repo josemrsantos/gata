@@ -11,27 +11,45 @@ _client: genai.Client | None = None
 
 
 def compute_cost(
-    model: str, input_tokens: int, output_tokens: int, thinking_tokens: int = 0
+    model: str, input_tokens: int, output_tokens: int, text_tokens: int = 0
 ) -> float:
-    """USD for one Gemini call; `output_tokens` includes the thinking tokens."""
-    return model_catalog.cost(
-        "gemini", model, input_tokens, output_tokens, thinking_tokens
+    """USD for one Gemini call.
+
+    `text_tokens` is the part of `output_tokens` charged at the text-and-thinking
+    price, which differs from the picture price on image models.
+    """
+    return model_catalog.cost("gemini", model, input_tokens, output_tokens, text_tokens)
+
+
+def _count(value: object) -> int:
+    return value if isinstance(value, int) else 0
+
+
+def thinking_and_picture(response) -> tuple[int, int]:
+    """(thinking tokens, output tokens the reply lists as picture)."""
+    meta = getattr(response, "usage_metadata", None)
+    details = getattr(meta, "candidates_tokens_details", None)
+    picture = sum(
+        _count(item.token_count)
+        for item in (details if isinstance(details, list) else [])
+        if getattr(item.modality, "name", item.modality) == "IMAGE"
     )
+    answer = _count(getattr(meta, "candidates_token_count", 0))
+    return _count(getattr(meta, "thoughts_token_count", 0)), min(picture, answer)
 
 
 def token_counts(response) -> tuple[int, int, int]:
-    """(input, output, thinking) tokens; output includes thinking.
+    """(input, output, text-priced output) tokens; output includes thinking.
 
-    Google reports thinking apart from the answer's own tokens and charges both.
+    Google reports thinking apart from the answer's own tokens and charges both. In a
+    reply holding a picture, only the tokens listed as picture have the picture price;
+    the rest of the output has the text-and-thinking price.
     """
     meta = getattr(response, "usage_metadata", None)
-    counts = (
-        getattr(meta, "prompt_token_count", 0),
-        getattr(meta, "candidates_token_count", 0),
-        getattr(meta, "thoughts_token_count", 0),
-    )
-    in_tok, answer, thinking = (n if isinstance(n, int) else 0 for n in counts)
-    return in_tok, answer + thinking, thinking
+    in_tok = _count(getattr(meta, "prompt_token_count", 0))
+    thinking, picture = thinking_and_picture(response)
+    out_tok = _count(getattr(meta, "candidates_token_count", 0)) + thinking
+    return in_tok, out_tok, out_tok - picture if picture else thinking
 
 
 def _get_client() -> genai.Client:
@@ -71,10 +89,10 @@ class GeminiProvider(LLMProvider):
         return self._timeout
 
     def compute_cost(
-        self, input_tokens: int, output_tokens: int, thinking_tokens: int = 0
+        self, input_tokens: int, output_tokens: int, text_tokens: int = 0
     ) -> float:
         """Return estimated USD cost for this model; unknown models cost 0.0."""
-        return compute_cost(self._model, input_tokens, output_tokens, thinking_tokens)
+        return compute_cost(self._model, input_tokens, output_tokens, text_tokens)
 
     @property
     def client(self) -> genai.Client:
@@ -102,8 +120,8 @@ class GeminiProvider(LLMProvider):
                 temperature=0.2,
             ),
         )
-        in_tok, out_tok, thinking = token_counts(response)
-        cost = self.compute_cost(in_tok, out_tok, thinking)
+        in_tok, out_tok, text_tok = token_counts(response)
+        cost = self.compute_cost(in_tok, out_tok, text_tok)
         text = response.text
         if not text:
             # Gemini returns None/empty when output is entirely thinking tokens;

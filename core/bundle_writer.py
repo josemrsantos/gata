@@ -73,8 +73,8 @@ def format_summary(telemetry: RunTelemetry) -> str:
         f" — ${telemetry.total_cost_usd:.4f}"
     )
     lines.append(
-        "* Cost figures are estimates based on publicly listed token pricing"
-        " at time of coding."
+        "* Cost figures are estimates based on the token prices recorded in"
+        " models.yaml."
     )
     return "\n".join(lines)
 
