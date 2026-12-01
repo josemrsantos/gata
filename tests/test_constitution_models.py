@@ -30,8 +30,14 @@ def test_section_6_names_no_specific_model():
 def test_section_1_points_only_at_files_that_exist():
     # §1 tells readers where the defaults live, so every file it names must exist.
     paths = re.findall(r"`([\w/]+\.(?:py|yaml))`", _section("### §1", "### §2"))
-    assert paths, "§1 should point at the code that holds the defaults"
-    missing = [p for p in paths if not (_REPO / p).exists()]
+    assert paths, "§1 should point at the files that hold the defaults"
+    # models.yaml beside the repository's providers.yaml is a working file, so a
+    # named file may also be the copy shipped in core/
+    missing = [
+        p
+        for p in paths
+        if not (_REPO / p).exists() and not (_REPO / "core" / p).exists()
+    ]
     assert not missing, missing
 
 
@@ -43,13 +49,26 @@ def test_section_1_states_the_default_model_rules():
         assert phrase in text, phrase
 
 
-def test_constitution_version_and_amendment_record_are_1_7():
+def test_constitution_version_and_amendment_record_are_1_8():
     # An amendment is only valid with a version bump and an amendment-record row,
     # per the constitution's own Amendment Procedure.
     text = _CONSTITUTION.read_text()
-    assert "**Version**: 1.7" in text
-    assert "- v1.7 (" in text
-    assert re.search(r"^\| 1\.7 \|", text, re.M)
+    assert "**Version**: 1.8" in text
+    assert "- v1.8 (" in text
+    assert re.search(r"^\| 1\.8 \|", text, re.M)
+
+
+def test_section_1_limits_automatic_replacement():
+    # The program may change a model only within these stated limits (Spec 059).
+    text = " ".join(_section("### §1", "### §2").split())
+    for phrase in (
+        "Automatic replacement",
+        "same provider and tier",
+        "never a preview",
+        "announced to last longest",
+        "A Grok panelist is never an aggregator model",
+    ):
+        assert phrase in text, phrase
 
 
 def test_section_2_allows_the_trace_log_to_record_image_requests():

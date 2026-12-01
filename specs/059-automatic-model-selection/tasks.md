@@ -60,10 +60,10 @@ makes it pass. Every test has a one-sentence comment (RULE 3).
 ## Phase 7: Live checks, documents, release
 
 - [X] T025 Update the root `providers.yaml`: new header text, then the program's own writer
-- [ ] T026 Live runs of [quickstart.md](quickstart.md) on temporary copies, total at most $2.00; check SC-003, SC-005, SC-006; record results in `quickstart.md`
-- [ ] T027 [P] Constitution v1.8 §1, log and record (approved wording, dated 2026-12-01); update `tests/test_constitution_models.py` (a file §1 names may sit at the root or in `core/`, because the root `models.yaml` is a working file)
-- [ ] T028 [P] `CLAUDE.md` row; `TODO.md` removal and replaced bullet (approved wording)
-- [ ] T029 [P] `README.md`, `docs/architecture.md`, `CHANGELOG.md`; version 1.36.0 in `pyproject.toml` and `core/__version__.py`
+- [X] T026 Live runs of [quickstart.md](quickstart.md) on temporary copies, total at most $2.00; check SC-003, SC-005, SC-006; record results in `quickstart.md`
+- [X] T027 [P] Constitution v1.8 §1, log and record (approved wording, dated 2026-12-01); update `tests/test_constitution_models.py` (a file §1 names may sit at the root or in `core/`, because the root `models.yaml` is a working file)
+- [X] T028 [P] `CLAUDE.md` row; `TODO.md` removal and replaced bullet (approved wording)
+- [X] T029 [P] `README.md`, `docs/architecture.md`, `CHANGELOG.md`; version 1.36.0 in `pyproject.toml` and `core/__version__.py`
 - [ ] T030 Full tests, `ruff check .`, `ruff format`, build the wheel and confirm both data files are inside; three self-review passes
 - [ ] T031 Push the branch and open the PR (do not merge)
 

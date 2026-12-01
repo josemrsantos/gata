@@ -21,3 +21,16 @@ Live checks (paid, capped at $2.00 in total; copy the files, never use the origi
 
 For each paid run compare the cost report with the trace: tokens (input, output,
 thinking, reasoning) times the prices in `models.yaml` (SC-006).
+
+## Results, 2026-12-01 (temporary copies; about $0.71 of the $2.00 cap)
+
+| Check | Result |
+|-------|--------|
+| `claude-haiku-5-5`, default and low effort, web search tool offered | Answered; under $0.01 |
+| Check only, one model renamed | 1.0 s; one line replaced; second run 0.6 s and both files byte for byte the same |
+| Article run, `--image-prompt-only --linkedin-post`, same renaming | Completed, $0.34; replacement in `run.log`; 43 of 43 call costs match tokens × recorded prices |
+| `gata`, one audience with image, empty home folder | Completed, $0.19; both files created and named; 17 of 17 costs match |
+| Newsletter merge, two copies of one story | Completed, $0.17; 9 of 9 costs match |
+| Every source unreachable (broken proxy) | Same models as the file; `models.yaml` equals the shipped copy; one stale price comment corrected |
+| xAI research-style reply (`responses`) | Output count already includes reasoning (145, of which 144, total = input + output); not added again |
+| `gemini-3.8-flash` reply | 2 answer tokens, 2,507 thinking tokens, reported apart; counted |

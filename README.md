@@ -57,6 +57,10 @@ the topic (see the `gata` command below).
 
 ## How it works
 
+Every command first checks that its configured models still exist (see
+[Models](#models-providersyaml-and-modelsyaml)). The model names below are the
+preferred defaults.
+
 1. **Trend Scout** fetches today's top headlines for the community and ranks them by
    satirical potential; only used by `pipeline.py` when `--topic` is not supplied —
    the `gata` command always requires a topic and never invokes Trend Scout
@@ -84,12 +88,12 @@ the topic (see the `gata` command below).
 | **Trend Scout** | — | Gemini | Fetches today's headlines from NewsAPI.org and picks the top 3 ranked by satirical potential for the community |
 | **Cultural Strategist** | Framer ×3, Resonator | Claude · Grok 4.20 (grok-4.20-0309-non-reasoning) · Gemini (Framers) · Grok-4.3 (Resonator/aggregator) | Three Framers independently propose a cultural angle and audience references; Resonator picks the sharpest one |
 | **Satirist** | Panelist ×3, Aggregator | Claude · Grok 4.20 (grok-4.20-0309-non-reasoning) · Gemini (panelists) · Grok-4.3 (aggregator) | Three panelists independently generate a cartoon concept; Aggregator picks the strongest |
-| **Image Generator** | — | Gemini image models | Renders the approved image prompt into a PNG; tries up to 5 models in order before failing; with `--linkedin-post` and a single-panel/horizontal layout, corrects the saved file to LinkedIn's exact 1200x644 cover size |
+| **Image Generator** | — | Gemini image models | Renders the approved image prompt into a PNG; tries the `image` models of `providers.yaml` in order before failing; with `--linkedin-post` and a single-panel/horizontal layout, corrects the saved file to LinkedIn's exact 1200x644 cover size |
 | **Image Evaluator** | — | Gemini vision models | Checks for LLM rendering artifacts and rates comedy; triggers regeneration up to 2 times on rejection |
 | **Explainer** | Writer ×3, Editor | Claude · Grok 4.20 (grok-4.20-0309-non-reasoning) · Gemini (writers) · Grok-4.3 (editor/aggregator) | Three Writers independently draft HTML explanation pages (in-language + English); Editor picks the best per run |
 | **LinkedIn Post** | Research (Gemini/Claude/Grok, independent) → Domain Classifier ×3 + Source Classifier → Angle Planner ×3 + Managing Editor → Writer ×3 + Managing Editor | Same panelist/aggregator chains as Satirist | Each panelist researches the topic with its own real web search; every newly-seen source domain is then classified for paywall/reliability by a dedicated panel (cached in a local `source_domains.duckdb`, so a domain is only ever judged once), and any paywalled or low-reliability domain is stripped before angle-planning or writing ever sees it. A Gemini source arrives as a Google redirect link, so it is judged and published by the real website it leads to (dropped if that cannot be found). Three panelists independently propose article angles (an optional `--angle` steers this), then three panelists draft a serious, non-satirical article — its own labelled Executive Summary leading the piece, citing sources inline as numbered footnotes (`[1]`, `[2]`, ...) against a shared candidate list, up to 15 total. A code-built, numbered Sources list (every source URL always code-verified — never LLM-authored — with a genuinely descriptive title resolved from fetched page data, its own URL, or, as a last resort, that source's own provider; anything with nothing descriptive is dropped, never published bare) matches those footnotes exactly. The disclosure names only the models whose research actually returned findings, and a warning is logged if one of them keeps no source or the article has none. Everything through here runs identically regardless of `--research-only`; only final assembly differs: `--linkedin-post` produces the Gata-branded `linkedin_post.md` (disclosure + pipeline metrics inside "Behind the Scenes"), while `--research-only` alone produces a neutral `research_report.md` with no Gata branding, closing block, or tech-stack promo |
 | **Engagement Image Concept** | Panelist ×N, Art Director | Same provider chains as Satirist panelists/aggregator (or `providers.yaml`) | Deliberates one image-generation prompt that visually unifies an entire newsletter edition from its stories' text only (never their rendered images); rendered via the shared `ImageGeneration` class and pinned to LinkedIn's exact 1200x644 Article/Newsletter cover size. Runs before the Newsletter Editor call, on by default, skippable with `--no-image` |
-| **Newsletter Editor** | — | Gemini text models (primary) · Grok · Claude (fallback only, cheapest-first) | Merges several stories' `linkedin_post.md` files into one newsletter-edition draft plus a network-facing notification teaser (`edition_notification.txt`), invoked via the standalone `newsletter_merge.py` script — not part of the `gata`/`pipeline.py` flow |
+| **Newsletter Editor** | — | The `newsletter` models of `providers.yaml`, tried in written order | Merges several stories' `linkedin_post.md` files into one newsletter-edition draft plus a network-facing notification teaser (`edition_notification.txt`), invoked via the standalone `newsletter_merge.py` script — not part of the `gata`/`pipeline.py` flow |
 
 ## `gata` command
 
@@ -190,7 +194,7 @@ python pipeline.py --community uk-politics --research-only --linkedin-post
 | `--layout` | `horizontal`, `vertical` | `horizontal` | Panel arrangement direction |
 | `--no-title` | — | off | Suppress the title banner overlaid at the top of the image |
 | `--direct` | — | off | Skip the Cultural Strategist; feed topic straight to the Satirist |
-| `--providers` | path | built-in defaults | Path to `providers.yaml` — overrides built-in LLM assignments |
+| `--providers` | path | `./providers.yaml`, then `~/.gata/providers.yaml` | The [models file](#models-providersyaml-and-modelsyaml) to use; it is rewritten when a model or price changes. A path that does not exist is an error |
 | `--linkedin-post` | — | off | Generate a researched LinkedIn article (`linkedin_post.md`) and notification snippet (`linkedin_notification.txt`) in the output bundle |
 | `--angle` | text, repeatable | none | An angle the `--linkedin-post` article should explore (e.g. `--angle "X" --angle "Y"`); has no effect without `--linkedin-post` |
 | `--research-only` | — | off | Skip the entire satirical pipeline (Cultural Strategist, Satirist, Image Generator, Image Evaluator) and produce only a researched report — neutral `research_report.md` by default, or the branded `linkedin_post.md` when combined with `--linkedin-post`. On the `gata` CLI, runs once using the first selected audience (the default, the first `--audience`, or the first inferred audience with `--infer-audiences`) instead of looping per audience |
@@ -266,35 +270,75 @@ To add a new community, add an entry to `communities.yaml` — no code changes r
 folder); `gata`'s default audience, `uk-tech-engineers`, is also built in, so a plain
 `gata "topic"` works from any folder.
 
-## LLM provider configuration (`providers.yaml`)
+## Models (`providers.yaml` and `models.yaml`)
 
-`providers.yaml` controls which LLM models handle each agent role and in what fallback order. It is optional — if absent, Gata uses its built-in defaults (Claude Sonnet, Grok grok-4.20-0309-non-reasoning, and Gemini Flash-Lite as panelists; Grok grok-4.3 as aggregator).
-
-Each panelist slot is an ordered fallback chain. If the primary model fails, the next model in the slot is tried — including across provider boundaries (cross-provider fallback). The aggregator entry works the same way. The built-in aggregator is a fallback chain — Grok, then Claude, then Gemini — so one provider outage does not stop a run. Claude panelists on the Claude 5 models run at low reasoning effort to keep their thinking short and cheap; the aggregator and other roles use the model's default.
+`providers.yaml` says which models each role uses; `models.yaml`, in the same folder,
+records every model the three providers offer and its price. `gata`, `pipeline.py` and
+`newsletter_merge.py` all read them. The file in use is the one named by `--providers`
+(`pipeline.py` only), else `./providers.yaml`, else `~/.gata/providers.yaml`. If there
+is none, `~/.gata/providers.yaml` is created from the preferred models.
 
 ```yaml
 panelists:
-  - - provider: claude
-      model: claude-sonnet-5-5
-      timeout: 25.0        # optional: per-call limit in seconds
-    - provider: gemini
-      model: gemini-3.5-flash-lite
-      timeout: 15.0
-  - - provider: grok
-      model: grok-4.20-0309-non-reasoning
-    - provider: gemini
-      model: gemini-3.5-flash-lite
+  - # slot 1
+    - {provider: claude, model: claude-sonnet-5-5}     # $2.00 in, $10.00 out per 1M tokens
+    # - {provider: claude, model: claude-haiku-5-5}    # $0.10 in, $0.50 out
+    # - {provider: grok, model: grok-4.7}              # $2.00 in, $6.00 out
+    - {provider: gemini, model: gemini-3.5-flash-lite} # $0.30 in, $2.50 out per 1M tokens
 
 aggregator:
-  - provider: grok
-    model: grok-4.3
-  - provider: claude
-    model: claude-sonnet-5-5
+  - {provider: grok, model: grok-4.3, timeout: 20.0}   # $1.25 in, $2.50 out per 1M tokens
 ```
 
-The optional `timeout` field (Spec 036) gives each provider its own per-call budget. If a provider stalls beyond that limit it is abandoned and the next provider in the chain starts with a fresh budget. Omit `timeout` (the default) to keep unbounded calls.
+**To change a default,** put a `#` in front of one line and remove it from another.
+Each list is tried top to bottom, even across providers. Under the first line of each
+list the program writes the alternatives: the newest stable model of each tier.
 
-Load a custom file with `--providers providers.yaml` or place it in `./providers.yaml` (auto-discovered).
+| Section | Used for | Providers |
+|---|---|---|
+| `panelists` (one list per slot) | Panels, article research, engagement-image idea, HTML explainer | any |
+| `aggregator` | Panel decisions | any |
+| `newsletter` | Newsletter merge, tried in written order | any |
+| `audience` | Audience inference and mood | Gemini |
+| `topics` | Topic discovery | Gemini |
+| `image` | Image creation | Gemini |
+| `image_check` | Image evaluation | Gemini |
+
+A file with only `panelists` and `aggregator` works; the other sections are added.
+`timeout` (seconds, optional) limits one call of a `panelists` or `aggregator` entry.
+Claude panelists run at low reasoning effort on every model that supports it. A Grok
+model in a panelist list should not also be in the aggregator list.
+
+### The check at the start of a command
+
+It takes about a second (never more than 20) and costs nothing. It reads each
+provider's model list, Anthropic's and Google's price and retirement pages, and then:
+
+- A model that **no longer exists** (not listed, shut down or redirected) is replaced
+  by one of the same provider and tier that is stable (never a preview) and priced:
+  the one announced to last longest, then the cheapest, then the newest. No approval is
+  asked and a dearer replacement is allowed. The screen names both models and prices,
+  and the file is rewritten with a note on the line.
+- If nothing qualifies, the line is commented out and the next model is used. A role
+  left with no model stops the command before any paid call.
+- An **announced shutdown** prints one warning.
+- If a provider **cannot be checked** (no key, no network, changed page), your models
+  are used unchanged and a warning says what was skipped.
+
+A mistyped model name counts as one that no longer exists. A rewrite keeps the header
+comment, the order, every `timeout` and your active lines; other comments inside the
+lists are replaced. Nothing is committed to git, and a run with nothing new writes
+nothing. These warnings are also saved in each run's `run.log`.
+
+### `models.yaml`
+
+Refreshed by the check, and the only source of prices for cost reports and for choosing
+replacements, including long-prompt prices and announced price changes. A missing
+file is created from the copy shipped with the program (`core/models.yaml`); in this
+repository the root `models.yaml` is a working file that git ignores. You may write a
+`tier` for a model that has none (for example a Gemini model with no Flash or Pro in
+its name) so that it can be picked as a replacement. A model with no known price can
+still be chosen by hand; its calls count as $0.00, and the newsletter merge skips it.
 
 ## Comedy configuration (`humor.yaml`)
 
@@ -378,3 +422,4 @@ communication protocol framework.
 | 56 | Image-prompt-only mode — `--image-prompt-only` (on `gata` and `pipeline.py`) runs every stage except image creation and evaluation and saves the exact Gemini request as `image_prompt.txt` (header with size/title/banner notes, separator, request built by the same function a normal run uses) so it can be pasted into Gemini by hand; warns if the request lacks the Gata description; constitution v1.5 (§2 exception) | ✅ |
 | 57 | Verdict tag tolerance — a panelist reply that is entirely valid JSON but lacks `<verdict>` tags (Gemini does this intermittently) is accepted instead of dropping the panelist, and an otherwise unusable reply gets one retry with a format reminder; cost of the retry is counted | ✅ |
 | 58 | Tag-free, JSON-free panel responses — panelists just answer (no `<verdict>` tags), the aggregator writes `PICK: N` then its answer, the Satirist uses `LABEL: value` lines (`PANELS`/`LAYOUT`/`TITLE`/`PANEL n` with `SCENE`/`CAPTION`/`BEAT`) and Domain Classification uses one `domain: paywalled\|free, high\|low` line per domain; parsing tolerates label drift, emphasis, code fences and the old tags/JSON; every parse failure logs agent, round, model, stop reason, field, default applied and a 400-character excerpt to `run.log`; an unusable aggregator reply now gets the single retry too; constitution v1.6 (§3, §6) | ✅ |
+| 59 | Automatic model selection — every command checks each provider's models, prices and retirement dates before its first model call; a discontinued model is replaced (same provider and tier, stable, priced; longest announced life, then cheapest) and reported; `providers.yaml` covers every role with prices and commented alternatives; new `models.yaml` is the only source of prices; thinking, reasoning and long-prompt prices are counted; constitution v1.8 | ✅ |

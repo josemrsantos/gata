@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## v1.36.0 (2026-12-01)
+
+### Features
+
+* feat: models are checked, chosen and priced automatically
+
+* **Check at the start.** `gata`, `pipeline.py` and `newsletter_merge.py` read each
+  provider's model list, and Anthropic's and Google's price and retirement pages,
+  before the first model call (about a second, never more than 20, no cost).
+* **Replacement.** A model that no longer exists is replaced by one of the same provider
+  and tier that is stable and priced — the one announced to last longest, then the
+  cheapest, then the newest — and reported with both prices. No approval and no price
+  limit. An announced shutdown warns. A provider that cannot be checked changes nothing.
+* **`providers.yaml`.** Every role is now in it (`newsletter`, `audience`, `topics`,
+  `image`, `image_check` are new), each active line shows its price, and alternatives
+  are listed as comments: move a `#` to change a default. It is rewritten only when
+  something changes, and created in `~/.gata/` when none exists. `gata` reads it now.
+* **`models.yaml`.** New file beside it, the only source of prices.
+* **Defaults.** `claude-haiku-4-5-20251001` → `claude-haiku-5-5`. The newsletter list is
+  tried in the written order. The unused Claude fallback list is gone.
+* **Cost reports are higher and closer to the bill.** Google thinking tokens and xAI
+  reasoning tokens were not counted; in one test call `gemini-3.8-flash` returned 2
+  answer tokens and 2,507 thinking tokens. Long-prompt prices and Google's 1 January
+  2027 price change now apply by themselves, which replaces the manual price edit
+  noted under v1.34.1.
+* **Governance.** Constitution v1.8 (§1): automatic replacement under stated rules.
+
 ## v1.35.0 (2026-11-30)
 
 ### Features
