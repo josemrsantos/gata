@@ -65,7 +65,7 @@ makes it pass. Every test has a one-sentence comment (RULE 3).
 - [X] T028 [P] `CLAUDE.md` row; `TODO.md` removal and replaced bullet (approved wording)
 - [X] T029 [P] `README.md`, `docs/architecture.md`, `CHANGELOG.md`; version 1.36.0 in `pyproject.toml` and `core/__version__.py`
 - [X] T030 Full tests, `ruff check .`, `ruff format`, build the wheel and confirm both data files are inside; three self-review passes
-- [ ] T031 Push the branch and open the PR (do not merge)
+- [X] T031 Push the branch and open the PR (do not merge)
 
 ## Dependencies
 
