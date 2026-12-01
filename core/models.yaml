@@ -137,7 +137,7 @@ gemini:
     price:
       input: 0.75
       output: 3.75
-      later: {from: &id001 2027-01-01, input: 1.5, output: 7.5}
+      later: {from: 2027-01-01, input: 1.5, output: 7.5}
     released: 2025-06-17
     shutdown: 2026-12-01
     replacement: gemini-3.8-flash
@@ -220,7 +220,7 @@ gemini:
     price:
       input: 0.75
       output: 3.75
-      later: {from: *id001, input: 1.5, output: 7.5}
+      later: {from: 2027-01-01, input: 1.5, output: 7.5}
     released: 2026-09-02
   gemini-4-argon:
     kind: text

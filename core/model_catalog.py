@@ -305,13 +305,24 @@ def _record_data(record: ModelRecord) -> dict:
     return {key: value for key, value in data.items() if value is not None}
 
 
+class _Dumper(yaml.SafeDumper):
+    def ignore_aliases(self, data: object) -> bool:
+        # Repeated values are written out in full, for the people who read the file
+        return True
+
+
 def dump(catalog: Catalog) -> str:
     data = {
         provider: {name: _record_data(records[name]) for name in sorted(records)}
         for provider, records in catalog.models.items()
     }
-    body = yaml.safe_dump(
-        data, sort_keys=False, default_flow_style=None, width=1000, allow_unicode=True
+    body = yaml.dump(
+        data,
+        Dumper=_Dumper,
+        sort_keys=False,
+        default_flow_style=None,
+        width=1000,
+        allow_unicode=True,
     )
     return _HEADER + body
 

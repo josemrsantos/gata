@@ -63,6 +63,15 @@ def test_dump_is_stable_and_leaves_out_empty_fields():
         assert absent not in text.split("claude:")[1]
 
 
+def test_dump_writes_every_value_out_in_full():
+    # People read and edit the file, so it must hold no YAML back-references.
+    day = date(2027, 1, 1)
+    price = Price(1.0, 2.0, later=LaterPrice(day, Price(2.0, 4.0)))
+    text = mc.dump(_catalog(a=ModelRecord(price=price), b=ModelRecord(price=price)))
+    assert "&id" not in text and "*id" not in text
+    assert text.count("2027-01-01") == 2
+
+
 @pytest.mark.parametrize(
     "text",
     [
