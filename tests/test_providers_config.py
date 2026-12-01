@@ -5,6 +5,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from core.config_loader import load_providers_config
+from core.roles import find_providers_config
 from core.runner import _build_provider
 from core.types import ModelSpec, ProvidersConfig
 
@@ -14,7 +15,7 @@ from core.types import ModelSpec, ProvidersConfig
 
 
 def test_load_providers_config_returns_none_when_absent(tmp_path):
-    # Missing file is not an error; the pipeline falls back to hardcoded defaults.
+    # A missing file is not an error here; the command decides what to do about it.
     result = load_providers_config(str(tmp_path / "no_such_file.yaml"))
     assert result is None
 
@@ -160,7 +161,7 @@ def test_load_providers_config_empty_slot(tmp_path):
 def test_build_provider_claude():
     # Factory must return a ClaudeProvider for provider='claude'; a non-panelist gets
     # no effort setting (spec 054 amendment A: only panelists request low effort).
-    with patch("core.runner.ClaudeProvider") as MockClaude:
+    with patch("core.roles.ClaudeProvider") as MockClaude:
         instance = MagicMock()
         MockClaude.return_value = instance
         result = _build_provider(
@@ -174,7 +175,7 @@ def test_build_provider_claude():
 
 def test_build_provider_gemini():
     # Factory must return a GeminiProvider for provider='gemini'.
-    with patch("core.runner.GeminiProvider") as MockGemini:
+    with patch("core.roles.GeminiProvider") as MockGemini:
         instance = MagicMock()
         MockGemini.return_value = instance
         result = _build_provider(ModelSpec(provider="gemini", model="gemini-2.5-flash"))
@@ -184,7 +185,7 @@ def test_build_provider_gemini():
 
 def test_build_provider_grok():
     # Factory must return a GrokProvider for provider='grok'.
-    with patch("core.runner.GrokProvider") as MockGrok:
+    with patch("core.roles.GrokProvider") as MockGrok:
         instance = MagicMock()
         MockGrok.return_value = instance
         result = _build_provider(ModelSpec(provider="grok", model="grok-3"))
@@ -304,15 +305,70 @@ def test_all_providers_in_slot_fail_raises():
 
 
 # ---------------------------------------------------------------------------
-# _find_providers_config — auto-discovery
+# role sections (Spec 059)
+# ---------------------------------------------------------------------------
+
+_BASE = """\
+panelists:
+  - - {provider: claude, model: a}
+aggregator:
+  - {provider: grok, model: b}
+"""
+
+
+def _load(tmp_path, extra):
+    path = tmp_path / "providers.yaml"
+    path.write_text(_BASE + extra)
+    return load_providers_config(str(path))
+
+
+def test_role_sections_are_read_in_order(tmp_path):
+    # Every role takes its models from the file, in the written order (FR-013).
+    extra = """\
+newsletter:
+  - {provider: grok, model: n1}
+  - {provider: claude, model: n2, timeout: 3}
+audience: [{provider: gemini, model: a1}]
+topics: [{provider: gemini, model: t1}]
+image: [{provider: gemini, model: i1}]
+image_check: [{provider: gemini, model: c1}]
+"""
+    cfg = _load(tmp_path, extra)
+    assert [s.model for s in cfg.newsletter] == ["n1", "n2"]
+    assert cfg.newsletter[1].timeout == 3.0
+    assert [cfg.audience[0].model, cfg.topics[0].model] == ["a1", "t1"]
+    assert [cfg.image[0].model, cfg.image_check[0].model] == ["i1", "c1"]
+
+
+def test_absent_role_sections_are_left_empty(tmp_path):
+    # An older file without the new sections stays valid.
+    cfg = _load(tmp_path, "")
+    assert cfg.newsletter == cfg.audience == cfg.image == []
+
+
+@pytest.mark.parametrize("section", ["audience", "topics", "image", "image_check"])
+def test_google_only_sections_reject_other_providers(tmp_path, section):
+    # These roles use Google features, so another provider is a clear error (FR-014).
+    extra = f"{section}: [{{provider: claude, model: x}}]\n"
+    with pytest.raises(ValueError, match=f"{section}.*claude"):
+        _load(tmp_path, extra)
+
+
+@pytest.mark.parametrize("value", ["[]", "", "claude"])
+def test_present_but_empty_role_section_is_rejected(tmp_path, value):
+    # A section with every line commented out is a mistake to report, not to fill.
+    with pytest.raises(ValueError, match="'topics' must be a non-empty list"):
+        _load(tmp_path, f"topics: {value}\n")
+
+
+# ---------------------------------------------------------------------------
+# find_providers_config — auto-discovery
 # ---------------------------------------------------------------------------
 
 
 def test_find_providers_config_prefers_local_over_home(tmp_path, monkeypatch):
     # ./providers.yaml takes priority over ~/.gata/providers.yaml so project-level
     # config always wins for developers running from the project root.
-    from pipeline import _find_providers_config
-
     monkeypatch.chdir(tmp_path)
     local = tmp_path / "providers.yaml"
     local.write_text("x: 1")
@@ -321,14 +377,12 @@ def test_find_providers_config_prefers_local_over_home(tmp_path, monkeypatch):
     (home_gata / "providers.yaml").write_text("x: 2")
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
 
-    assert _find_providers_config() == str(local)
+    assert find_providers_config() == str(local)
 
 
 def test_find_providers_config_falls_back_to_home(tmp_path, monkeypatch):
     # When no local providers.yaml exists, ~/.gata/providers.yaml is used so
     # pipx-installed users get their config picked up automatically.
-    from pipeline import _find_providers_config
-
     monkeypatch.chdir(tmp_path)
     home_gata = tmp_path / ".gata"
     home_gata.mkdir()
@@ -336,15 +390,13 @@ def test_find_providers_config_falls_back_to_home(tmp_path, monkeypatch):
     user_cfg.write_text("x: 1")
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
 
-    assert _find_providers_config() == str(user_cfg)
+    assert find_providers_config() == str(user_cfg)
 
 
 def test_find_providers_config_returns_none_when_neither_exists(tmp_path, monkeypatch):
     # When neither location has a providers.yaml, None is returned and the
-    # pipeline falls back to hardcoded defaults without error.
-    from pipeline import _find_providers_config
-
+    # command creates one from the preferred models.
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(Path, "home", staticmethod(lambda: tmp_path))
 
-    assert _find_providers_config() is None
+    assert find_providers_config() is None

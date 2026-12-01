@@ -114,13 +114,12 @@ the first selected audience — the default, the first `--audience` value, or wi
 `--audience` values) instead of once per audience, since a single
 report has no per-audience image variants to produce.
 
-The built-in aggregator (`core/runner.py::_AGGREGATOR_CHAIN`, mirrored by the newsletter merge defaults) is the fallback chain grok-4.3 → claude-sonnet-5-5 → gemini-3.8-flash, matching `providers.yaml`, so a Grok outage or exhausted credit no longer fails every panel's final step. `ClaudeProvider` (Spec 054 amendment A) returns the text blocks of a reply — Claude 5 models may start a reply with a thinking block, which is ignored — raises a clear error when a reply has no text, and warns when a reply stops at `max_tokens` (thinking shares that budget). Claude panelists, built with the `panelist` flag in `core/runner.py` and `core/newsletter_merge.py`, request `effort: low` on the models that support it (Sonnet 5.5, Opus 5.5); other roles and Haiku 4.5 are unchanged.
+`ClaudeProvider` (Spec 054 amendment A) returns the text blocks of a reply — Claude 5 models may start a reply with a thinking block, which is ignored — raises a clear error when a reply has no text, and warns when a reply stops at `max_tokens` (thinking shares that budget). Claude panelists, built with the `panelist` flag of `core/roles.build_provider()`, request `effort: low` on every model that `models.yaml` says supports it.
 
-`--providers PATH` loads a `providers.yaml` file that overrides the built-in LLM
-assignments. Each provider slot is an ordered fallback chain — if the primary provider
-fails, the next is tried (cross-provider fallback, Spec 032). An optional `timeout`
-field per provider (Spec 036) sets a per-call budget; if exceeded, the provider is
-abandoned and the next starts with its own fresh budget.
+`--providers PATH` names the `providers.yaml` to use. Each list in it is an ordered
+fallback chain — if the first model fails, the next is tried (cross-provider
+fallback, Spec 032). An optional `timeout` field per entry (Spec 036) sets a per-call
+budget; if exceeded, the model is abandoned and the next starts with its own budget.
 
 **Example**
 
@@ -149,6 +148,55 @@ Saved:
 
 With `--audience A --audience B` (or `--infer-audiences`) there is one PNG and bundle
 folder per audience, and `summary.txt` aggregates across all of them.
+
+---
+
+### Model selection (Spec 059)
+
+`gata`, `pipeline.py`, `newsletter_merge.py` and Trend Scout run on its own
+(`python agents/trend_scout.py`) call `core/model_selection.prepare()` once, before
+their first model call, naming the roles they cannot run without.
+
+```mermaid
+flowchart TD
+    FILE["providers.yaml in use\n(missing sections from core/providers.yaml)"]
+    REC["models.yaml beside it\n(else core/models.yaml)"]
+    SRC["provider_sources.collect()\n3 model lists, 4 pages, in parallel\n10 s per request, 20 s in all"]
+    MERGE["Catalog.merge()\nfetched facts over recorded ones"]
+    CHOOSE["replace discontinued models\naggregator first"]
+    WRITE["rewrite the files\nonly if content changed"]
+    ACT["core/roles + model_catalog\nhold the command's choice and prices"]
+
+    FILE --> SRC
+    REC --> MERGE
+    SRC --> MERGE
+    MERGE --> CHOOSE
+    CHOOSE --> WRITE
+    WRITE --> ACT
+```
+
+| Module | Job |
+|---|---|
+| `core/model_catalog.py` | Model records, `models.yaml`, prices by date and prompt length, cost of a call |
+| `core/provider_sources.py` | Fetches and parses the lists, price pages and retirement pages |
+| `core/model_selection.py` | What counts as discontinued, replacement rules, screen and trace lines |
+| `core/providers_file.py` | Writes `providers.yaml` with prices and commented alternatives, in one step |
+| `core/roles.py` | The command's models by role, finding the file, building providers |
+
+Agents never name a model: each reads its role from `core/roles.active()`, and every
+cost comes from `core/model_catalog` (each provider module's `token_counts()` counts
+Gemini thinking and Grok reasoning tokens once, as output). In a Gemini reply holding a
+picture, only the tokens listed as picture have the picture price.
+
+A model is **discontinued** only when a successfully read list lacks it (a Claude name is also looked up directly)
+or the provider says it is shut down or redirected. A replacement has the same provider
+and tier (Google's named successor also counts), is stable, priced, in the list and not
+already used there; it is ranked by announced life, price, release date and name. Tier
+is Claude's `line`, `flash-lite`/`flash`/`pro` in a Gemini name, and one tier for xAI's
+general text models, unless `models.yaml` records another.
+
+Keys travel only in request headers to their own provider, requests carrying one
+follow no redirect, and only names, prices and dates are taken from fetched pages.
 
 ---
 
@@ -208,6 +256,9 @@ fails the run before any LLM call is made.
 ---
 
 ## Agents
+
+Model names in the diagrams are the preferred defaults of `core/providers.yaml`; the
+file in use decides which models run.
 
 ### Trend Scout
 
@@ -374,8 +425,8 @@ _Output_
 
 ### Image Generator
 
-Renders the approved cartoon concept into a PNG. Tries Gemini image models in priority
-order; falls back to the next model on any error.
+Renders the approved cartoon concept into a PNG. Tries the models of the `image` role
+in order (the diagram shows the defaults); falls back to the next on any error.
 
 ```mermaid
 flowchart LR
@@ -803,10 +854,9 @@ operator-fixed order (each story folder's leading number), consolidating any con
 repeated across stories into a single shared section. Sends text only — no images, to
 keep the call cheap and fast.
 
-Makes one successful call against an ordered fallback chain: every active Gemini text
-model, cheapest combined per-million-token rate first, then Claude/Grok models (also
-cheapest first) only if every Gemini option fails. Every attempt — success or failure —
-is logged with model, tokens, and cost.
+Makes one successful call against the `newsletter` list of `providers.yaml`, tried in
+written order; a model with no recorded price is skipped. Every attempt — success or
+failure — is logged with model, tokens, and cost.
 
 The response is two `===MARKER===`-delimited sections (Spec 041):
 
@@ -951,7 +1001,7 @@ sites:
 |---|---|
 | Program messages | `Logger.isEnabledFor`/`Logger.handle` are wrapped: project loggers create `DEBUG` records for the file, while existing handlers receive only what they would have without a trace |
 | Printed lines | `sys.stdout`/`sys.stderr` are copied line by line |
-| Model calls | `Messages.create`, `Completions.create`, `Responses.create` and `Models.generate_content` record the request before the call and the outcome after, with the panel step and calling functions |
+| Model calls | `Messages.create`, `Completions.create`, `Responses.create` and `Models.generate_content` record the request before the call and the outcome after, with the panel step and calling functions, the input, output and thinking tokens, and the cost at the recorded price |
 | Web requests | `httpx.Client.send` gives one line per hop or failure |
 
 The file starts in `~/.gata/logs/` and moves to the output folder once known:

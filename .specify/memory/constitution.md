@@ -1,11 +1,15 @@
 # Gata Newsroom — Project Constitution
 
-**Version**: 1.7
+**Version**: 1.8
 **Ratified**: 2026-06-22
 **Ratified by**: Jose Santos (project lead)
 **Status**: Active
 
 **Amendment log**:
+- v1.8 (2026-12-01) — Spec 059: §1 places preferred models in `providers.yaml`
+  and model facts in `models.yaml`, and allows the program to replace a
+  discontinued model automatically under stated rules. Approved by the project
+  lead, 2026-12-01.
 - v1.7 (2026-11-30) — Spec 050 amendment A: §2 allows the trace log to record the
   full image request, and states which bundle records already hold the image
   concept. Approved by the project lead, 2026-11-30.
@@ -69,18 +73,23 @@ the plan's Complexity Tracking table and explicitly accepted by the project lead
   (google-genai package; never the deprecated `google-generativeai` package); Grok via
   `from openai import OpenAI` with `base_url="https://api.x.ai/v1"`
 - No other LLM providers or SDKs without a constitution amendment
-- Default models are NOT named in this constitution. They live in code:
-  `providers.yaml` (operator-facing), the chain constants in `core/runner.py`,
-  `core/image_generation.py` and `core/newsletter_merge.py`,
-  `agents/agent_cultural_strategist.py`, `agents/trend_scout.py`, and the price tables
-  in `llm/claude.py`, `llm/gemini.py` and `llm/grok.py`
-- Rules every default model must follow: (a) a model its provider currently serves,
-  verified against official documentation plus one real call at the time of change;
-  (b) the newest stable model of the same tier as the one it replaces — never a
-  preview-only successor, and never a higher tier without the project lead's approval;
-  (c) priced in the provider's cost table; (d) image generation uses stable models
-- Changing defaults under these rules is an ordinary spec and needs no amendment;
-  changing these rules does
+- Default models are NOT named in this constitution. Each role's preferred models
+  are listed in `providers.yaml`, and `models.yaml` records each model's tier and
+  prices
+- Rules every default model changed in the repository must follow: (a) a model its
+  provider currently serves, verified against official documentation plus one real
+  call at the time of change; (b) the newest stable model of the same tier as the
+  one it replaces — never a preview-only successor, and never a higher tier without
+  the project lead's approval; (c) priced in `models.yaml`; (d) image generation
+  uses stable models
+- Automatic replacement: when a preferred model is discontinued, the program may
+  replace it at the start of a command, without prior approval or a test call, only
+  by a model of the same provider and tier that is stable (never a preview) and
+  priced. Among those it takes the one announced to last longest, then the
+  cheapest, then the newest, and reports the change with both prices. A Grok
+  panelist is never an aggregator model
+- Changing defaults under these rules, by a person or automatically, needs no
+  amendment; changing these rules does
 
 ### §2 — Image Output Rule
 
@@ -273,3 +282,4 @@ Rules:
 | 1.5 | 2026-10-12 | §2 | Exception: `--image-prompt-only` writes the full image request to `image_prompt.txt`; every other mode still never writes the image prompt (Spec 056) | Jose Santos |
 | 1.6 | 2026-10-27 | §3, §6 | Panel replies are plain text, aggregator uses `PICK: N`, Satirist verdict is `LABEL: value` text (same fields as the old JSON); legacy `<verdict>`/JSON still tolerated by parsers (Spec 058) | Jose Santos |
 | 1.7 | 2026-11-30 | §2 | The trace log records the full image request (Spec 050 amendment A); bundle records that already hold the image concept are stated | Jose Santos |
+| 1.8 | 2026-12-01 | §1 | Preferred models in `providers.yaml`, facts and prices in `models.yaml`; automatic replacement of discontinued models allowed under stated rules (Spec 059) | Jose Santos |

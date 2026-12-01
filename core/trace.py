@@ -27,6 +27,7 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 
+from core import model_catalog
 from core.__version__ import __version__
 
 logger = logging.getLogger(__name__)
@@ -342,27 +343,17 @@ def _callers() -> str:
     return " < ".join(names) or "unknown"
 
 
-def _number(value) -> int:
-    return value if isinstance(value, int) else 0
-
-
-def _price(provider: str, model: str) -> tuple[float, float] | None:
-    # The same price tables the cost report uses; imported late to avoid a cycle.
-    module = importlib.import_module(f"llm.{provider}")
-    return module._COST_PER_M.get(model)
-
-
 def _usage_line(provider: str, model: str, response, trace: _TraceFile) -> str:
-    usage = getattr(response, "usage_metadata" if provider == "gemini" else "usage", 0)
-    pairs = (
-        ("prompt_token_count", "candidates_token_count"),
-        ("input_tokens", "output_tokens"),
-        ("prompt_tokens", "completion_tokens"),
-    )
-    tokens_in = tokens_out = 0
-    for first, second in pairs:
-        tokens_in = tokens_in or _number(getattr(usage, first, 0))
-        tokens_out = tokens_out or _number(getattr(usage, second, 0))
+    # The same token counts the cost report uses; imported late to avoid a cycle.
+    module = importlib.import_module(f"llm.{provider}")
+    counts = module.token_counts(response)
+    tokens_in, tokens_out, thinking = counts
+    # Google lists picture tokens apart, and they have their own price
+    split = getattr(module, "thinking_and_picture", None)
+    picture = 0
+    if split is not None:
+        thinking, picture = split(response)
+    pictured = f" picture={picture}" if picture else ""
     stop = getattr(response, "stop_reason", None) or getattr(response, "status", None)
     choices = getattr(response, "candidates", None) or getattr(
         response, "choices", None
@@ -370,14 +361,15 @@ def _usage_line(provider: str, model: str, response, trace: _TraceFile) -> str:
     if isinstance(choices, list) and choices:
         stop = getattr(choices[0], "finish_reason", None) or stop
     stop = getattr(stop, "name", stop)
-    rates = _price(provider, model)
+    catalog = model_catalog.active()
     cost = None
-    if rates is not None:
-        cost = (tokens_in * rates[0] + tokens_out * rates[1]) / 1_000_000
+    if catalog.price(provider, model) is not None:
+        cost = catalog.cost(provider, model, *counts)
     trace.add_cost(cost)
     shown = "unknown" if cost is None else f"${cost:.4f} (estimate)"
     return (
-        f"tokens in={tokens_in} out={tokens_out} cost={shown}"
+        f"tokens in={tokens_in} out={tokens_out} thinking={thinking}{pictured}"
+        f" cost={shown}"
         f" stop={stop if isinstance(stop, str) else 'not given'}"
     )
 

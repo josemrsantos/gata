@@ -6,6 +6,8 @@ from unidecode import unidecode
 
 from core.types import (
     _VALID_PROVIDER_NAMES,
+    LIST_ROLES,
+    ROLE_PROVIDERS,
     Community,
     CriticHumor,
     FramerHumor,
@@ -161,7 +163,7 @@ def load_providers_config(path: str) -> ProvidersConfig | None:
     if not isinstance(raw, dict):
         raise ValueError(f"{path}: must be a YAML mapping")
 
-    def _parse_spec(item: object, context: str) -> ModelSpec:
+    def _parse_spec(item: object, context: str, section: str) -> ModelSpec:
         if not isinstance(item, dict):
             raise ValueError(f"{path}: {context} entry must be a mapping")
         provider = item.get("provider", "")
@@ -173,6 +175,11 @@ def load_providers_config(path: str) -> ProvidersConfig | None:
             )
         if not isinstance(model, str) or not model.strip():
             raise ValueError(f"{path}: {context} model must be a non-blank string")
+        if provider not in ROLE_PROVIDERS[section]:
+            raise ValueError(
+                f"{path}: {section} cannot use provider {provider!r} — it takes:"
+                f" {', '.join(ROLE_PROVIDERS[section])}"
+            )
         # Parse optional per-provider call timeout; absent means unbounded.
         timeout_raw = item.get("timeout")
         if timeout_raw is not None:
@@ -191,14 +198,18 @@ def load_providers_config(path: str) -> ProvidersConfig | None:
     for i, slot in enumerate(raw_panelists):
         if not isinstance(slot, list) or not slot:
             raise ValueError(f"{path}: panelists[{i}] must be a non-empty list")
-        panelists.append([_parse_spec(m, f"panelists[{i}]") for m in slot])
+        panelists.append([_parse_spec(m, f"panelists[{i}]", "panelists") for m in slot])
+    # aggregator must be present; the other lists may be left out of the file
+    lists: dict[str, list[ModelSpec]] = {}
+    for section in LIST_ROLES:
+        if section != "aggregator" and section not in raw:
+            continue
+        entries = raw.get(section)
+        if not isinstance(entries, list) or not entries:
+            raise ValueError(f"{path}: '{section}' must be a non-empty list")
+        lists[section] = [_parse_spec(m, section, section) for m in entries]
 
-    raw_aggregator = raw.get("aggregator")
-    if not isinstance(raw_aggregator, list) or not raw_aggregator:
-        raise ValueError(f"{path}: 'aggregator' must be a non-empty list")
-    aggregator = [_parse_spec(m, "aggregator") for m in raw_aggregator]
-
-    return ProvidersConfig(panelists=panelists, aggregator=aggregator)
+    return ProvidersConfig(panelists=panelists, **lists)
 
 
 def load_humor_config(path: str) -> HumorConfig | None:

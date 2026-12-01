@@ -163,6 +163,20 @@ class HumorConfig:
 
 _VALID_PROVIDER_NAMES: frozenset[str] = frozenset({"claude", "gemini", "grok"})
 
+# The providers each providers.yaml section can use (Spec 059 FR-013, FR-014). The
+# Google-only roles rely on Google features: search grounding and image creation.
+ROLE_PROVIDERS: dict[str, tuple[str, ...]] = {
+    "panelists": ("claude", "gemini", "grok"),
+    "aggregator": ("claude", "gemini", "grok"),
+    "newsletter": ("claude", "gemini", "grok"),
+    "audience": ("gemini",),
+    "topics": ("gemini",),
+    "image": ("gemini",),
+    "image_check": ("gemini",),
+}
+# Every role that is one list of models; panelists is a list of slots
+LIST_ROLES = tuple(role for role in ROLE_PROVIDERS if role != "panelists")
+
 
 @dataclass
 class ModelSpec:
@@ -176,6 +190,12 @@ class ProvidersConfig:
     # Each inner list is one panelist slot's ordered fallback chain (primary first).
     panelists: list[list[ModelSpec]]
     aggregator: list[ModelSpec]  # ordered fallback chain for the aggregator role
+    # The other roles (Spec 059); empty when the file has no such section
+    newsletter: list[ModelSpec] = field(default_factory=list)
+    audience: list[ModelSpec] = field(default_factory=list)
+    topics: list[ModelSpec] = field(default_factory=list)
+    image: list[ModelSpec] = field(default_factory=list)
+    image_check: list[ModelSpec] = field(default_factory=list)
 
 
 @dataclass

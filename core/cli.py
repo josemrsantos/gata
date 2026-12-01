@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from google.genai.errors import APIError as GeminiAPIError
 
 from agents.agent_cultural_strategist import infer_audiences
-from core import trace
+from core import model_selection, trace
 from core.config_loader import (
     load_communities,
     load_humor_config,
@@ -96,6 +96,16 @@ def _research_output_path(topic: str) -> str:
     # at this path in research-only mode.
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     return f"output/research/{sanitize_path_segment(topic)}_{timestamp}.md"
+
+
+def _needed_roles(args: argparse.Namespace) -> list[str]:
+    """The roles this command cannot run without."""
+    needed = ["panelists", "aggregator"]
+    if not args.research_only and not args.image_prompt_only:
+        needed += ["image", "image_check"]
+    if args.infer_audiences or not (args.research_only or args.direct):
+        needed.append("audience")
+    return needed
 
 
 def _format_grand_total(audience_telemetry: list[tuple[str, RunTelemetry]]) -> str:
@@ -273,6 +283,12 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
         except ValueError as exc:
             logger.error("humor config error: %s", exc)
             sys.exit(1)
+    # Models are checked once, before the first model call (Spec 059)
+    try:
+        providers_config = model_selection.prepare(None, _needed_roles(args))
+    except (model_selection.SelectionError, ValueError) as exc:
+        logger.error("providers config error: %s", exc)
+        sys.exit(1)
     if args.research_only:
         # US3: a single neutral/branded report has no per-audience image
         # variants — run once, using the first selected audience (no loop).
@@ -301,6 +317,7 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
                 seed_brief,
                 output_path,
                 humor=humor,
+                providers_config=providers_config,
                 research_only=True,
                 generate_linkedin_post=args.linkedin_post,
                 angles=args.angle,
@@ -343,6 +360,7 @@ def _run(args: argparse.Namespace, found_dotenv: bool) -> None:
                 humor=humor,
                 include_html=args.html,
                 show_title=not args.no_title,
+                providers_config=providers_config,
                 skip_cultural_strategist=args.direct,
                 generate_linkedin_post=args.linkedin_post,
                 angles=args.angle,

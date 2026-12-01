@@ -7,8 +7,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 import newsletter_merge
+from core import model_catalog, roles
+from core.model_catalog import Catalog, LongPrice, ModelRecord, Price
 from core.newsletter_merge import (
     NewsletterMergeError,
+    _build_engagement_providers,
     build_fallback_chain,
     discover_and_order_stories,
     estimate_merge_call_cost,
@@ -17,7 +20,13 @@ from core.newsletter_merge import (
     sum_image_generator_cost,
     write_output,
 )
-from core.types import AgentTelemetry, EditionMergeResult, TokenUsage
+from core.types import (
+    AgentTelemetry,
+    EditionMergeResult,
+    ModelSpec,
+    ProvidersConfig,
+    TokenUsage,
+)
 
 # -- fixtures / helpers --
 
@@ -206,49 +215,64 @@ def test_estimate_scales_with_higher_rate():
 # -- build_fallback_chain --
 
 
-def test_gemini_models_come_before_other_providers():
-    # FR-013: every Gemini text model must be exhausted before any other
-    # provider is attempted.
+def _newsletter_list(*entries):
+    config = ProvidersConfig(
+        panelists=[],
+        aggregator=[],
+        newsletter=[ModelSpec(provider, model) for provider, model in entries],
+    )
+    roles.activate(config)
+
+
+def _prices(**claude):
+    records = {name: ModelRecord(price=price) for name, price in claude.items()}
+    model_catalog.activate(Catalog({"claude": records}))
+
+
+def test_chain_follows_the_written_order_not_the_price():
+    # The operator's order decides which model merges the edition (Spec 059).
+    _prices(dear=Price(9.0, 9.0), cheap=Price(1.0, 1.0))
+    _newsletter_list(("claude", "dear"), ("claude", "cheap"))
     chain = build_fallback_chain()
-    model_ids = [p.model_id for p, _ in chain]
-    gemini_ids = {
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-3.8-flash",
-        "gemini-3.1-pro-preview",
-    }
-    gemini_positions = [i for i, m in enumerate(model_ids) if m in gemini_ids]
-    other_positions = [i for i, m in enumerate(model_ids) if m not in gemini_ids]
-    assert gemini_positions
-    assert other_positions
-    assert max(gemini_positions) < min(other_positions)
+    assert [(p.model_id, rate) for p, rate in chain] == [
+        ("dear", (9.0, 9.0)),
+        ("cheap", (1.0, 1.0)),
+    ]
 
 
-def test_each_tier_is_ranked_ascending_by_combined_rate():
-    # Per FR-013, Gemini must be *fully exhausted* before any other provider is
-    # tried, even if a cheaper non-Gemini model exists — so only each tier on its
-    # own must be non-decreasing, not the chain as a whole (a priciest Gemini
-    # model can legitimately precede the cheapest Grok model).
+def test_chain_skips_a_model_without_a_price(caplog):
+    # The merge has a cost limit, which cannot be estimated for an unpriced model.
+    _prices(priced=Price(1.0, 1.0))
+    _newsletter_list(("claude", "mystery"), ("claude", "priced"))
     chain = build_fallback_chain()
-    gemini_ids = {
-        "gemini-3.5-flash-lite",
-        "gemini-3.1-flash-lite",
-        "gemini-3.8-flash",
-        "gemini-3.1-pro-preview",
-    }
-    gemini_rates = [sum(rate) for p, rate in chain if p.model_id in gemini_ids]
-    other_rates = [sum(rate) for p, rate in chain if p.model_id not in gemini_ids]
-    assert gemini_rates == sorted(gemini_rates)
-    assert other_rates == sorted(other_rates)
+    assert [p.model_id for p, _ in chain] == ["priced"]
+    assert "mystery" in caplog.text
 
 
-def test_no_retired_gemini_model_in_chain():
-    # gemini-2.0-flash was shut down 2026-06-01 (Spec 039) — it must never be a
-    # candidate, cheap or not.
-    chain = build_fallback_chain()
-    model_ids = [p.model_id for p, _ in chain]
-    assert "gemini-2.0-flash" not in model_ids
-    assert "gemini-2.0-flash-lite" not in model_ids
+def test_chain_with_no_priced_model_is_an_error():
+    # With nothing to call, the merge must stop with a clear message.
+    _prices()
+    _newsletter_list(("claude", "mystery"))
+    with pytest.raises(NewsletterMergeError, match="newsletter"):
+        build_fallback_chain()
+
+
+def test_chain_rate_uses_the_long_prompt_price_for_a_long_edition():
+    # The cost estimate must stay an upper bound when the prompt is long.
+    long = LongPrice(100, 5.0, 25.0)
+    _prices(m=Price(1.0, 5.0, long=long))
+    _newsletter_list(("claude", "m"))
+    assert build_fallback_chain(input_tokens=101)[0][1] == (5.0, 25.0)
+    assert build_fallback_chain(input_tokens=100)[0][1] == (1.0, 5.0)
+
+
+def test_engagement_panel_comes_from_the_active_roles():
+    # With no file passed in, the merge uses the command's chosen panel.
+    spec = ModelSpec("claude", "claude-sonnet-5-5")
+    roles.activate(ProvidersConfig(panelists=[[spec]], aggregator=[spec]))
+    panelists, aggregator = _build_engagement_providers(None)
+    assert panelists[0][0].model_id == aggregator[0].model_id == "claude-sonnet-5-5"
+    assert panelists[0][0].effort == "low" and aggregator[0].effort is None
 
 
 # -- write_output --
@@ -563,7 +587,7 @@ def test_cli_writes_default_output_path(tmp_path):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result),
         patch("sys.argv", ["newsletter_merge.py", str(edition_dir)]),
     ):
@@ -583,7 +607,7 @@ def test_cli_respects_output_override(tmp_path):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result),
         patch(
             "sys.argv",
@@ -607,7 +631,7 @@ def test_cli_writes_notification_file_when_present(tmp_path):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result),
         patch("sys.argv", ["newsletter_merge.py", str(edition_dir)]),
     ):
@@ -627,7 +651,7 @@ def test_cli_skips_notification_file_when_absent(tmp_path):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result),
         patch("sys.argv", ["newsletter_merge.py", str(edition_dir)]),
     ):
@@ -645,7 +669,7 @@ def test_cli_no_image_flag_passed_through_to_merge_edition(tmp_path):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result) as mock_merge,
         patch("sys.argv", ["newsletter_merge.py", str(edition_dir), "--no-image"]),
     ):
@@ -735,7 +759,7 @@ def _run_cli(tmp_path, extra_args):
     with (
         patch.dict("os.environ", ENV),
         patch("newsletter_merge.load_dotenv"),
-        patch("newsletter_merge._find_providers_config", return_value=None),
+        patch("core.roles.find_providers_config", return_value=None),
         patch("newsletter_merge.merge_edition", return_value=result) as mock_merge,
         patch("sys.argv", ["newsletter_merge.py", str(edition_dir), *extra_args]),
     ):

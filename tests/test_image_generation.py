@@ -7,12 +7,14 @@ import pytest
 from google.genai.errors import ServerError
 from PIL import Image
 
+from core import roles
 from core.image_generation import (
     ImageGeneration,
     _closest_gemini_aspect_ratio,
     _fit_to_target_size,
     _overlay_title,
 )
+from core.types import ModelSpec, ProvidersConfig
 from llm.gemini import compute_cost
 
 FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 20
@@ -483,3 +485,57 @@ def test_generate_with_target_size_and_title_still_shows_banner(tmp_path):
     with Image.open(path) as saved:
         top_row_pixel = saved.convert("RGB").getpixel((saved.width // 2, 2))
     assert top_row_pixel != (120, 140, 160)  # not the source image's fill colour
+
+
+# ---------------------------------------------------------------------------
+# models and prices come from the two files (Spec 059)
+# ---------------------------------------------------------------------------
+
+
+def test_image_models_come_from_the_image_role(tmp_path):
+    # The operator's image list decides which model draws the picture.
+    roles.activate(
+        ProvidersConfig(
+            panelists=[], aggregator=[], image=[ModelSpec("gemini", "my-image")]
+        )
+    )
+    with patch("core.image_generation._gemini_client") as mock_client:
+        mock_client.models.generate_content.return_value = _make_gemini_response(
+            FAKE_PNG
+        )
+        ImageGeneration().generate(PROMPT, output_path=str(tmp_path / "c.png"))
+    call = mock_client.models.generate_content.call_args
+    assert call.kwargs["model"] == "my-image"
+
+
+def test_image_thinking_tokens_are_counted_and_charged(tmp_path):
+    # Thinking while drawing is billed, so the report must include it (FR-026).
+    usage = _UsageMetadata(prompt_token_count=500, candidates_token_count=1120)
+    usage.thoughts_token_count = 300
+    with patch("core.image_generation._gemini_client") as mock_client:
+        mock_client.models.generate_content.return_value = _make_gemini_response(
+            FAKE_PNG, usage_metadata=usage
+        )
+        _, telemetry = ImageGeneration().generate(
+            PROMPT, output_path=str(tmp_path / "c.png")
+        )
+    call = telemetry.calls[0]
+    assert call.output_tokens == 1420
+    assert call.cost_usd == pytest.approx(compute_cost(call.model, 500, 1420, 300))
+
+
+def test_image_report_charges_non_picture_tokens_at_the_text_price(tmp_path):
+    # The run's report must match the price per picture, not overstate it.
+    usage = _UsageMetadata(prompt_token_count=743, candidates_token_count=1768)
+    usage.candidates_tokens_details = [MagicMock(modality="IMAGE", token_count=1120)]
+    with patch("core.image_generation._gemini_client") as mock_client:
+        mock_client.models.generate_content.return_value = _make_gemini_response(
+            FAKE_PNG, usage_metadata=usage
+        )
+        _, telemetry = ImageGeneration().generate(
+            PROMPT, output_path=str(tmp_path / "c.png")
+        )
+    call = telemetry.calls[0]
+    assert call.output_tokens == 1768
+    # gemini-3.1-flash-image: $0.50 in, $60 per picture token, $3 for the rest
+    assert call.cost_usd == pytest.approx(0.0695155)

@@ -21,13 +21,16 @@ from core.types import (
     TokenUsage,
 )
 from llm.base import LLMProvider
-from llm.claude import _COST_PER_M as _CLAUDE_COST_PER_M
 from llm.claude import ClaudeProvider
+from llm.claude import cost_of as _claude_cost
+from llm.claude import token_counts as _claude_tokens
 from llm.fair_parallel_panel import FairParallelPanel
 from llm.gemini import GeminiProvider
 from llm.gemini import compute_cost as _gemini_compute_cost
-from llm.grok import _COST_PER_M as _GROK_COST_PER_M
+from llm.gemini import token_counts as _gemini_tokens
 from llm.grok import GrokProvider
+from llm.grok import cost_of as _grok_cost
+from llm.grok import token_counts as _grok_tokens
 from llm.reply_parsing import ParseContext, log_parse_issue
 
 logger = logging.getLogger(__name__)
@@ -644,14 +647,12 @@ def _research_gemini(
         (s.title, s.url, s.title or _domain_from_url(s.url)) for s in raw_sources
     ]
     sources = _resolve_sources(candidates, provider_titles, do_fetch=True)
-    meta = getattr(response, "usage_metadata", None)
-    in_tok = getattr(meta, "prompt_token_count", 0) or 0
-    out_tok = getattr(meta, "candidates_token_count", 0) or 0
+    in_tok, out_tok, text_tok = _gemini_tokens(response)
     usage = TokenUsage(
         model=provider.model_id,
         input_tokens=in_tok,
         output_tokens=out_tok,
-        cost_usd=_gemini_compute_cost(provider.model_id, in_tok, out_tok),
+        cost_usd=_gemini_compute_cost(provider.model_id, in_tok, out_tok, text_tok),
     )
     logger.info(
         "linkedin_research: gemini (%s) succeeded — %d source(s), cost=$%.4f",
@@ -719,10 +720,8 @@ def _research_claude(
     # real when present (Spec 043 FR-006); the resolver still walks the rest
     # of the chain (slug, provider-supplied title) when it isn't.
     sources = _resolve_sources(candidates, provider_titles, do_fetch=False)
-    in_tok = getattr(response.usage, "input_tokens", 0) or 0
-    out_tok = getattr(response.usage, "output_tokens", 0) or 0
-    rates = _CLAUDE_COST_PER_M.get(provider.model_id, (0.0, 0.0))
-    cost = (in_tok * rates[0] + out_tok * rates[1]) / 1_000_000
+    in_tok, out_tok, _ = _claude_tokens(response)
+    cost = _claude_cost(provider.model_id, response)
     usage = TokenUsage(
         model=provider.model_id,
         input_tokens=in_tok,
@@ -788,11 +787,8 @@ def _research_grok(
     raw_sources = _extract_grok_sources(response)
     candidates = [(s.title, s.url, _domain_from_url(s.url)) for s in raw_sources]
     sources = _resolve_sources(candidates, provider_titles, do_fetch=True)
-    usage_obj = getattr(response, "usage", None)
-    in_tok = getattr(usage_obj, "input_tokens", 0) or 0
-    out_tok = getattr(usage_obj, "output_tokens", 0) or 0
-    rates = _GROK_COST_PER_M.get(provider.model_id, (0.0, 0.0))
-    cost = (in_tok * rates[0] + out_tok * rates[1]) / 1_000_000
+    in_tok, out_tok, _ = _grok_tokens(response)
+    cost = _grok_cost(provider.model_id, response)
     usage = TokenUsage(
         model=provider.model_id,
         input_tokens=in_tok,

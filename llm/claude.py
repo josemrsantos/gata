@@ -4,30 +4,9 @@ import logging
 
 import anthropic
 
+from core import model_catalog
 from core.types import TokenUsage
 from llm.base import LLMProvider
-
-# Published rates in USD per million input/output tokens, verified against
-# Anthropic's pricing page on 2026-10-04 (Spec 054). Lookups are exact-string, so
-# a model with both a dateless alias and a dated ID needs a row for each. Mythos
-# models are invitation-only and deliberately not priced.
-_COST_PER_M: dict[str, tuple[float, float]] = {
-    "claude-fable-5-1": (10.00, 50.00),
-    "claude-fable-5": (10.00, 50.00),
-    "claude-opus-5-5": (4.00, 20.00),
-    "claude-opus-5": (5.00, 25.00),
-    "claude-opus-4-8": (5.00, 25.00),
-    "claude-opus-4-7": (5.00, 25.00),
-    "claude-opus-4-6": (5.00, 25.00),
-    "claude-opus-4-5-20251101": (5.00, 25.00),
-    "claude-opus-4-5": (5.00, 25.00),
-    "claude-sonnet-5-5": (2.00, 10.00),
-    "claude-sonnet-5": (2.00, 10.00),
-    "claude-sonnet-4-6": (3.00, 15.00),
-    "claude-sonnet-4-5-20250929": (3.00, 15.00),
-    "claude-sonnet-4-5": (3.00, 15.00),
-    "claude-haiku-4-5-20251001": (1.00, 5.00),
-}
 
 logger = logging.getLogger(__name__)
 
@@ -37,13 +16,23 @@ logger = logging.getLogger(__name__)
 # removed the thinking in every measured Sonnet 5.5 call and cut output to ~700 tokens.
 PANELIST_CLAUDE_EFFORT = "low"
 
-# Models that accept output_config.effort among the ones we run. Others (for example
-# Haiku 4.5) reject the field, so the setting is silently not sent to them.
-_EFFORT_MODELS = frozenset(
-    {"claude-sonnet-5-5", "claude-opus-5-5", "claude-sonnet-5", "claude-opus-5"}
-)
-
 _client: anthropic.Anthropic | None = None
+
+
+def token_counts(response) -> tuple[int, int, int]:
+    """(input, output, thinking) tokens; Claude counts thinking inside output."""
+    usage = getattr(response, "usage", None)
+    counts = (
+        getattr(usage, "input_tokens", 0),
+        getattr(usage, "output_tokens", 0),
+    )
+    in_tok, out_tok = (n if isinstance(n, int) else 0 for n in counts)
+    return in_tok, out_tok, 0
+
+
+def cost_of(model: str, response) -> float:
+    """USD for one reply at the recorded price; unpriced models cost 0.0."""
+    return model_catalog.cost("claude", model, *token_counts(response))
 
 
 class ClaudeProvider(LLMProvider):
@@ -55,8 +44,9 @@ class ClaudeProvider(LLMProvider):
     ) -> None:
         self._model = model
         self._timeout = timeout
-        # Only models that support effort keep the setting; for the rest it is None.
-        self._effort = effort if model in _EFFORT_MODELS else None
+        # Only models that support effort keep the setting; the others reject it.
+        record = model_catalog.active().get("claude", model)
+        self._effort = effort if record is not None and record.effort else None
 
     @property
     def model_id(self) -> str:
@@ -102,10 +92,8 @@ class ClaudeProvider(LLMProvider):
             raise RuntimeError(
                 f"Claude returned empty content list for model {self._model}"
             )
-        in_tok = getattr(response.usage, "input_tokens", 0) or 0
-        out_tok = getattr(response.usage, "output_tokens", 0) or 0
-        rates = _COST_PER_M.get(self._model, (0.0, 0.0))
-        cost = (in_tok * rates[0] + out_tok * rates[1]) / 1_000_000
+        in_tok, out_tok, _ = token_counts(response)
+        cost = cost_of(self._model, response)
         # Claude 5 models may start a reply with a thinking block, so the answer is
         # the text blocks, not simply the first block.
         text = "".join(

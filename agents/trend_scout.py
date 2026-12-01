@@ -10,13 +10,13 @@ from google.genai import types as genai_types
 
 from agents.sources.base import SourceAdapter
 from agents.sources.newsapi import NewsApiAdapter
+from core import model_selection, roles
 from core.config_loader import load_communities
 from core.types import Community, Headline, NewsSource, StrategyBrief
 from llm.gemini import get_gemini_client
 
 logger = logging.getLogger(__name__)
 
-_GEMINI_MODEL = "gemini-3.5-flash-lite"
 _RANKING_SYSTEM = (
     "You are a satirical content strategist. "
     "Rank news headlines by their satirical potential for a given community profile. "
@@ -65,6 +65,20 @@ _SOURCE_DEFAULTS: dict[str, str] = {
 }
 
 
+def _generate(client, **request):
+    """One request, tried with each model of the topics role until one answers."""
+    models = [spec.model for spec in roles.active().topics]
+    for model in models[:-1]:
+        try:
+            return client.models.generate_content(model=model, **request)
+        except Exception as exc:
+            logger.warning(
+                "trend_scout: model %s failed (%s) — trying next", model, exc
+            )
+    # The last model's error goes to the caller, which has its own fallback
+    return client.models.generate_content(model=models[-1], **request)
+
+
 def _rank_headlines(
     headlines: list[Headline],
     audience: str,
@@ -95,8 +109,8 @@ def _rank_headlines(
         f"ranked by satirical potential for this community. "
         f"Return only the JSON array."
     )
-    response = client.models.generate_content(
-        model=_GEMINI_MODEL,
+    response = _generate(
+        client,
         contents=contents,
         config=genai_types.GenerateContentConfig(
             system_instruction=_RANKING_SYSTEM,
@@ -183,8 +197,8 @@ def get_topics(
 def infer_brief_from_description(description: str) -> StrategyBrief:
     client = get_gemini_client()
     # Ask Gemini to interpret the free-text description and return structured fields
-    response = client.models.generate_content(
-        model=_GEMINI_MODEL,
+    response = _generate(
+        client,
         contents=f"Community description: {description}",
         config=genai_types.GenerateContentConfig(
             system_instruction=_INFERENCE_SYSTEM,
@@ -239,8 +253,8 @@ def infer_community_profile(
     """Infer brief and news sources from a description in one Gemini call."""
     client = get_gemini_client()
     # Single call covers both brief inference and source selection to reduce latency
-    response = client.models.generate_content(
-        model=_GEMINI_MODEL,
+    response = _generate(
+        client,
         contents=f"Community description: {description}",
         config=genai_types.GenerateContentConfig(
             system_instruction=_COMBINED_INFERENCE_SYSTEM,
@@ -375,7 +389,8 @@ def get_topics_for_description(
         return [], brief, "none"
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Run Trend Scout on its own: print a community's topics."""
     load_dotenv()
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
@@ -415,6 +430,13 @@ if __name__ == "__main__":
         print(f"ERROR: unknown community {args.community!r}", file=sys.stderr)
         sys.exit(1)
 
+    # Models are checked once, before the first model call (Spec 059)
+    try:
+        model_selection.prepare(None, ["topics"])
+    except (model_selection.SelectionError, ValueError) as exc:
+        logger.error("providers config error: %s", exc)
+        sys.exit(1)
+
     headlines, source = get_topics(community, n=args.top)
     if not headlines:
         print("No topics returned.", file=sys.stderr)
@@ -427,3 +449,7 @@ if __name__ == "__main__":
             prefix = f"{h.source} — " if h.source else ""
             print(f"   {prefix}{h.abstract}")
         print()
+
+
+if __name__ == "__main__":
+    main()

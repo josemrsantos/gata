@@ -10,7 +10,7 @@ from agents import (
     agent_linkedin_post,
     agent_satirist,
 )
-from core import bundle_writer, trace
+from core import bundle_writer, roles, trace
 from core.image_generation import LINKEDIN_FEATURE_IMAGE_SIZE
 from core.types import (
     CartoonLayout,
@@ -18,16 +18,16 @@ from core.types import (
     EnrichedBrief,
     Headline,
     HumorConfig,
-    ModelSpec,
     ProvidersConfig,
     RunTelemetry,
     StrategyBrief,
 )
-from llm import ClaudeProvider, GeminiProvider, GrokProvider
+from llm import GeminiProvider
 from llm.base import LLMProvider
-from llm.claude import PANELIST_CLAUDE_EFFORT
 
 logger = logging.getLogger(__name__)
+
+_build_provider = roles.build_provider
 
 
 class _ListLogHandler(logging.Handler):
@@ -62,51 +62,6 @@ def _minimal_brief(topic: str, seed_brief: StrategyBrief) -> EnrichedBrief:
         cultural_angle=topic,
         culturally_loaded_references=[],
     )
-
-
-def _build_provider(spec: ModelSpec, panelist: bool = False) -> LLMProvider:
-    """Instantiate the correct LLMProvider from a ModelSpec.
-
-    Claude panelists request low effort (spec 054 amendment A); every other role
-    keeps the model's default.
-    """
-    if spec.provider == "claude":
-        return ClaudeProvider(
-            spec.model,
-            timeout=spec.timeout,
-            effort=PANELIST_CLAUDE_EFFORT if panelist else None,
-        )
-    if spec.provider == "gemini":
-        return GeminiProvider(spec.model, timeout=spec.timeout)
-    if spec.provider == "grok":
-        return GrokProvider(spec.model, timeout=spec.timeout)
-    raise ValueError(f"unknown provider: {spec.provider!r}")
-
-
-# Provider chains created once; each chain tries models in priority order on failure.
-_CLAUDE_CHAIN = [
-    ClaudeProvider("claude-sonnet-5-5"),
-    ClaudeProvider("claude-opus-5-5"),
-    ClaudeProvider("claude-haiku-4-5-20251001"),
-]
-_GEMINI_PRO_CHAIN = [
-    GeminiProvider("gemini-3.8-flash"),
-    GeminiProvider("gemini-3.5-flash-lite"),
-]
-_PARALLEL_PANELISTS = [
-    ClaudeProvider("claude-sonnet-5-5", effort=PANELIST_CLAUDE_EFFORT),
-    GrokProvider("grok-4.20-0309-non-reasoning"),
-    GeminiProvider("gemini-3.5-flash-lite"),
-]
-# Aggregator chain: Grok decides, with Claude then Gemini as fallbacks (the same order
-# as providers.yaml) so a Grok outage or exhausted credit no longer takes down the
-# aggregation step of every panel. Aggregators keep the default effort.
-_AGGREGATOR_CHAIN = [
-    GrokProvider("grok-4.3"),
-    ClaudeProvider("claude-sonnet-5-5"),
-    GeminiProvider("gemini-3.8-flash"),
-]
-_GEMINI_EVAL_CHAIN = _GEMINI_PRO_CHAIN  # same model priority as evaluator chain
 
 
 def _remove_old_run_log(bundle_dir: Path) -> None:
@@ -150,19 +105,18 @@ def run_pipeline(
     image_prompt_only: bool = False,
 ) -> RunTelemetry:
     """Run the full pipeline for a single topic and write the output image."""
-    # Build provider lists from config when supplied; otherwise wrap hardcoded defaults
-    # in single-element lists so each slot has the same list[list[LLMProvider]] shape.
-    if providers_config is not None:
-        panelist_providers: list[list[LLMProvider]] = [
-            [_build_provider(s, panelist=True) for s in slot]
-            for slot in providers_config.panelists
-        ]
-        aggregator_providers: list[LLMProvider] = [
-            _build_provider(s) for s in providers_config.aggregator
-        ]
-    else:
-        panelist_providers = [[p] for p in _PARALLEL_PANELISTS]
-        aggregator_providers = _AGGREGATOR_CHAIN
+    # The command's chosen models, unless the caller passes its own panel
+    config = providers_config if providers_config is not None else roles.active()
+    panelist_providers: list[list[LLMProvider]] = [
+        [_build_provider(s, panelist=True) for s in slot] for slot in config.panelists
+    ]
+    aggregator_providers: list[LLMProvider] = [
+        _build_provider(s) for s in config.aggregator
+    ]
+    evaluator_providers = [
+        GeminiProvider(s.model, timeout=s.timeout)
+        for s in config.image_check or roles.active().image_check
+    ]
 
     agent0_log: ConversationLog | None = None
     bc_log: ConversationLog | None = None
@@ -175,11 +129,13 @@ def run_pipeline(
     trace.use_run_folder(bundle_folder)
     logger.debug(
         "run_pipeline: providers from %s — panelists=%s aggregator=%s",
-        "built-in defaults" if providers_config is None else "providers config",
+        "the command's roles" if providers_config is None else "providers config",
         [[p.model_id for p in slot] for slot in panelist_providers],
         [p.model_id for p in aggregator_providers],
     )
     log_handler = _ListLogHandler()
+    # The model check ran before this handler existed, so its warnings are added
+    log_handler.lines += [f"WARNING: {notice}" for notice in roles.notices()]
     logging.getLogger().addHandler(log_handler)
     try:
         # Any run.log present afterwards must belong to this run
@@ -267,7 +223,7 @@ def run_pipeline(
                         _image_path,
                         concept,
                         enriched_brief,
-                        evaluator_providers=_GEMINI_EVAL_CHAIN,
+                        evaluator_providers=evaluator_providers,
                         layout=chosen_layout,
                     )
                     telemetry.agents.append(eval_tel)

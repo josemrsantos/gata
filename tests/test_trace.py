@@ -27,8 +27,9 @@ from openai.resources.responses import Responses
 import core.cli as cli
 import newsletter_merge
 import pipeline
-from core import trace
+from core import model_catalog, roles, trace
 from core.config_loader import load_providers_config
+from core.model_catalog import Catalog, ModelRecord, Price
 from core.runner import run_pipeline
 from core.types import (
     AudienceProfile,
@@ -236,6 +237,48 @@ def test_failed_call_and_fallback_both_recorded(traced, monkeypatch):
     assert "#2 REPLY claude claude-sonnet-5-5" in text
 
 
+def test_gemini_thinking_tokens_are_shown_and_priced(traced, monkeypatch):
+    # A reader must be able to recompute a call's cost from its entry (SC-006).
+    reply = genai_types.GenerateContentResponse(
+        usage_metadata=genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=1_000_000,
+            candidates_token_count=600_000,
+            thoughts_token_count=400_000,
+        )
+    )
+    monkeypatch.setattr(Models, "generate_content", lambda self, **kwargs: reply)
+    model_catalog.activate(
+        Catalog({"gemini": {"g": ModelRecord(price=Price(1.0, 2.0))}})
+    )
+    with trace.session():
+        Models.generate_content(object(), model="g", contents="q")
+    assert "tokens in=1000000 out=1000000 thinking=400000 cost=$3.0000" in _read(traced)
+
+
+def test_picture_tokens_are_shown_so_the_cost_can_be_recomputed(traced, monkeypatch):
+    # Pictures have their own price, so the entry must say how many tokens they are.
+    reply = genai_types.GenerateContentResponse(
+        usage_metadata=genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=1_000_000,
+            candidates_token_count=1_000_000,
+            candidates_tokens_details=[
+                genai_types.ModalityTokenCount(
+                    modality=genai_types.MediaModality.IMAGE, token_count=600_000
+                )
+            ],
+        )
+    )
+    monkeypatch.setattr(Models, "generate_content", lambda self, **kwargs: reply)
+    price = Price(1.0, 10.0, thinking=2.0)
+    model_catalog.activate(Catalog({"gemini": {"g": ModelRecord(price=price)}}))
+    with trace.session():
+        Models.generate_content(object(), model="g", contents="q")
+    assert (
+        "tokens in=1000000 out=1000000 thinking=0 picture=600000 cost=$7.8000"
+        in _read(traced)
+    )
+
+
 def test_unlisted_model_cost_is_unknown_not_zero(traced, monkeypatch):
     # A missing price must not look like a free call.
     _fake_claude(monkeypatch, lambda kwargs: _claude_reply("ok", "claude-new"))
@@ -345,7 +388,7 @@ def test_openai_style_calls_are_recorded(traced, monkeypatch):
     text = _read(traced)
     assert "chat text" in text
     assert "https://example.org/a" in text
-    assert "tokens in=5 out=6" in text
+    assert "tokens in=5 out=6 thinking=0" in text
     assert "tokens in=7 out=8" in text
 
 
@@ -747,7 +790,7 @@ def test_run_pipeline_places_the_trace_and_names_the_providers(traced, tmp_path)
     with trace.session():
         _research_run(tmp_path / "x.png")
     text = _read(tmp_path / "x")
-    assert "built-in defaults" in text
+    assert "providers from the command's roles" in text
     assert "grok-4.3" in text
 
 
@@ -845,7 +888,7 @@ def _merge_patches():
         article_text="# merged", engagement_image_path=None, notification_text=None
     )
     return (
-        patch.object(newsletter_merge, "_find_providers_config", return_value=None),
+        patch.object(roles, "find_providers_config", return_value=None),
         patch.object(newsletter_merge, "merge_edition", return_value=result),
     )
 
@@ -857,7 +900,7 @@ def test_newsletter_merge_uses_the_edition_folder(traced, tmp_path):
     _main(newsletter_merge, ["newsletter_merge.py", str(edition)], *_merge_patches())
     text = _read(edition)
     assert "Merged edition draft written to" in text
-    assert "built-in defaults" in text
+    assert "config: read" in text
     assert _files(traced) == []
 
 

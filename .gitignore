@@ -3,6 +3,9 @@
 .env.*
 set_gata.sh
 output/
+# Working file beside providers.yaml, refreshed by every command (Spec 059); the
+# shipped copy is core/models.yaml
+/models.yaml
 __pycache__/
 *.pyc
 *.key

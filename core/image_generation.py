@@ -9,17 +9,13 @@ from google.genai import types
 from google.genai.errors import APIError
 from PIL import Image, ImageDraw, ImageFont
 
+from core import roles
 from core.types import AgentTelemetry, TokenUsage
-from llm.gemini import compute_cost
+from llm.gemini import compute_cost, token_counts
 
 logger = logging.getLogger(__name__)
 
 _gemini_client: genai.Client | None = None
-
-_MODELS = [
-    "gemini-3.1-flash-image",
-    "gemini-3-pro-image",
-]
 
 # LinkedIn's documented Article/Newsletter cover spec.
 LINKEDIN_FEATURE_IMAGE_SIZE = (1200, 644)
@@ -117,7 +113,7 @@ def _overlay_title(image_path: str, title: str) -> None:
 class ImageGeneration:
     """Shared Gemini image-rendering core.
 
-    Given a finished prompt string, tries each model in _MODELS in priority order,
+    Given a finished prompt string, tries each model of the image role in order,
     writes the first successful result atomically to output_path, and optionally
     overlays a title banner. Used by both the per-story pipeline
     (agents/agent_image_generator.py) and the newsletter engagement-image step
@@ -147,7 +143,7 @@ class ImageGeneration:
                 image_config=types.ImageConfig(aspect_ratio=aspect_ratio)
             )
         # try each model in priority order; stop on first successful image write
-        for model in _MODELS:
+        for model in [spec.model for spec in roles.active().image]:
             logger.debug(
                 "generate: trying model=%s, prompt_length=%d chars", model, len(prompt)
             )
@@ -202,10 +198,8 @@ class ImageGeneration:
                     pass
                 raise
             # File is on disk; usage_metadata may be absent on some Gemini models.
-            meta = getattr(response, "usage_metadata", None)
-            in_tok = getattr(meta, "prompt_token_count", 0) or 0
-            out_tok = getattr(meta, "candidates_token_count", 0) or 0
-            cost_usd = compute_cost(model, in_tok, out_tok)
+            in_tok, out_tok, text_tok = token_counts(response)
+            cost_usd = compute_cost(model, in_tok, out_tok, text_tok)
             token_calls.append(
                 TokenUsage(
                     model=model,
