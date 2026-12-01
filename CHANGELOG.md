@@ -1,6 +1,13 @@
 # CHANGELOG
 
-## v1.36.0 (2026-12-01)
+> **Renumbered 2026-12-01.** From the release written here as 1.32.0, the numbers in this
+> file ran one ahead of the releases published to PyPI and GitHub, because the release
+> tool works each number out from the commit messages and ignores the one written by
+> hand. Headings from v1.31.2 to v1.35.0 now carry the published numbers. Before:
+> 1.32.0, 1.32.1, 1.33.0, 1.34.0, 1.34.1, 1.35.0, 1.36.0. After: 1.31.2, 1.31.3,
+> 1.32.0, 1.33.0, 1.33.1, 1.34.0, 1.35.0. Specs written before this keep the old numbers.
+
+## v1.35.0 (2026-12-01)
 
 ### Features
 
@@ -24,7 +31,7 @@
   reasoning tokens were not counted; in one test call `gemini-3.8-flash` returned 2
   answer tokens and 2,507 thinking tokens. Long-prompt prices and Google's 1 January
   2027 price change now apply by themselves, which replaces the manual price edit
-  noted under v1.34.1.
+  noted under v1.33.1.
 * **Image costs.** Only the tokens a reply lists as picture are charged at the picture
   price; its other output was charged at that price too, which overstated one measured
   image by about $0.04. The summary footnote now says prices come from `models.yaml`.
@@ -32,7 +39,7 @@
   and uses the `topics` models of `providers.yaml`.
 * **Governance.** Constitution v1.8 (§1): automatic replacement under stated rules.
 
-## v1.35.0 (2026-11-30)
+## v1.34.0 (2026-11-30)
 
 ### Features
 
@@ -52,7 +59,7 @@
 * **Fix.** A `run.log` left by an earlier run in the same folder is removed.
 * **Governance.** Constitution v1.7 (§2): the trace log may record image requests.
 
-## v1.34.1 (2026-11-30)
+## v1.33.1 (2026-11-30)
 
 ### Bug Fixes
 
@@ -75,7 +82,7 @@
 * **Dated follow-up.** On 2027-01-01 the `gemini-3.8-flash` and `gemini-2.5-pro` price rows in
   `llm/gemini.py` become $1.50 / $7.50.
 
-## v1.34.0 (2026-10-27)
+## v1.33.0 (2026-10-27)
 
 ### Features
 
@@ -103,7 +110,7 @@ panelist or a noisy warning, and the warnings did not say which model had slippe
 * Constitution v1.6: §3 and §6 describe the plain-text contract. `DualPersonaLoop` and `ParallelPanel`
   (unused by any agent) keep the old strict reader.
 
-## v1.33.0 (2026-10-12)
+## v1.32.0 (2026-10-12)
 
 ### Features
 
@@ -128,7 +135,7 @@ request had no description of the cat, the picture showed a human, and three pai
   is unchanged; the explanation pages and LinkedIn outputs still work.
 * Constitution v1.5: §2 ("the image prompt is never written to disk") gains this one exception.
 
-## v1.32.1 (2026-10-12)
+## v1.31.3 (2026-10-12)
 
 ### Fixes
 
@@ -141,7 +148,7 @@ verdict, with a warning in `run.log`; and a reply that is still unusable gets on
 reminder before the panelist is dropped. The retry's cost is included in the run's cost report.
 
 
-## v1.32.0 (2026-10-05)
+## v1.31.2 (2026-10-05)
 
 ### Fixes
 

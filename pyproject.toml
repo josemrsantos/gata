@@ -73,7 +73,7 @@ upload_to_vcs_release = true
 
 [project]
 name = "gata"
-version = "1.36.0"
+version = "1.35.0"
 description = "Automated multi-agent pipeline that transforms news into satirical cartoons starring Gata"
 readme = "README.md"
 license = { text = "MIT" }
