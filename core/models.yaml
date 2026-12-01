@@ -1,0 +1,325 @@
+# models.yaml — every text model the providers list, and Google's image models.
+# Refreshed at the start of every command; the providers' facts overwrite these.
+# Prices are USD per 1M tokens. A `later` price takes over on its `from` date.
+# You may write a `tier` for a model that has none, so that it can be picked as a
+# replacement; a tier written here is kept.
+claude:
+  claude-fable-5:
+    kind: text
+    tier: fable
+    stable: true
+    price: {input: 10.0, output: 50.0}
+    released: 2026-06-07
+    effort: true
+  claude-fable-5-1:
+    kind: text
+    tier: fable
+    stable: true
+    price: {input: 10.0, output: 50.0}
+    released: 2026-08-28
+    effort: true
+  claude-fable-5-2:
+    kind: text
+    tier: fable
+    stable: true
+    price: {input: 8.0, output: 40.0}
+    released: 2026-11-09
+    effort: true
+  claude-haiku-4-5-20251001:
+    kind: text
+    tier: haiku
+    stable: true
+    price: {input: 1.0, output: 5.0}
+    released: 2025-10-15
+  claude-haiku-5-5:
+    kind: text
+    tier: haiku
+    stable: true
+    price:
+      input: 0.1
+      output: 0.5
+      long: {above: 100000, input: 0.5, output: 2.5}
+    released: 2026-10-07
+    effort: true
+  claude-opus-4-5-20251101:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 5.0, output: 25.0}
+    released: 2025-11-24
+    shutdown: 2027-01-22
+    replacement: claude-opus-5-5
+    effort: true
+  claude-opus-4-6:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 5.0, output: 25.0}
+    released: 2026-02-04
+    effort: true
+  claude-opus-4-7:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 5.0, output: 25.0}
+    released: 2026-04-14
+    effort: true
+  claude-opus-4-8:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 5.0, output: 25.0}
+    released: 2026-05-28
+    effort: true
+  claude-opus-5:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 5.0, output: 25.0}
+    released: 2026-07-24
+    effort: true
+  claude-opus-5-5:
+    kind: text
+    tier: opus
+    stable: true
+    price: {input: 4.0, output: 20.0}
+    released: 2026-09-21
+    effort: true
+  claude-sonnet-4-6:
+    kind: text
+    tier: sonnet
+    stable: true
+    price: {input: 3.0, output: 15.0}
+    released: 2026-02-17
+    effort: true
+  claude-sonnet-5:
+    kind: text
+    tier: sonnet
+    stable: true
+    price: {input: 2.0, output: 10.0}
+    released: 2026-06-29
+    effort: true
+  claude-sonnet-5-5:
+    kind: text
+    tier: sonnet
+    stable: true
+    price: {input: 2.0, output: 10.0}
+    released: 2026-09-28
+    effort: true
+gemini:
+  gemini-2.5-flash:
+    kind: text
+    tier: flash
+    stable: true
+    price: {input: 0.3, output: 2.5}
+    released: 2025-06-17
+    shutdown: 2026-12-01
+    replacement: gemini-3.5-flash-lite
+    discontinued: true
+  gemini-2.5-flash-image:
+    kind: image
+    tier: flash
+    stable: true
+    price: {input: 0.3, output: 30.23}
+    released: 2025-10-02
+    shutdown: 2027-03-15
+    replacement: gemini-3.1-flash-lite-image
+  gemini-2.5-flash-lite:
+    kind: text
+    tier: flash-lite
+    stable: true
+    price: {input: 0.1, output: 0.4}
+    released: 2025-07-22
+  gemini-2.5-pro:
+    kind: text
+    tier: pro
+    stable: true
+    price:
+      input: 0.75
+      output: 3.75
+      later: {from: &id001 2027-01-01, input: 1.5, output: 7.5}
+    released: 2025-06-17
+    shutdown: 2026-12-01
+    replacement: gemini-3.8-flash
+    discontinued: true
+  gemini-3-flash-preview:
+    kind: text
+    tier: flash
+    stable: false
+    price: {input: 0.5, output: 3.0}
+    released: 2025-12-17
+    replacement: gemini-3.6-flash
+  gemini-3-pro-image:
+    kind: image
+    tier: pro
+    stable: true
+    price: {input: 2.0, output: 120.0, thinking: 12.0}
+    released: 2026-05-28
+  gemini-3-pro-image-preview: {kind: image, tier: pro, stable: false, released: 2025-11-20, shutdown: 2026-06-25, replacement: gemini-3-pro-image, discontinued: true}
+  gemini-3.1-flash-image:
+    kind: image
+    tier: flash
+    stable: true
+    price: {input: 0.5, output: 60.0, thinking: 3.0}
+    released: 2026-05-28
+    replacement: gemini-nano-banana-2.1
+  gemini-3.1-flash-image-preview: {kind: image, tier: flash, stable: false, released: 2026-02-26, shutdown: 2026-06-25, replacement: gemini-nano-banana-2.1, discontinued: true}
+  gemini-3.1-flash-lite:
+    kind: text
+    tier: flash-lite
+    stable: true
+    price: {input: 0.25, output: 1.5}
+    released: 2026-05-07
+    shutdown: 2027-05-07
+    replacement: gemini-3.5-flash-lite
+  gemini-3.1-flash-lite-image:
+    kind: image
+    tier: flash-lite
+    stable: true
+    price: {input: 0.25, output: 30.0, thinking: 1.5}
+    released: 2026-06-30
+  gemini-3.1-flash-lite-preview: {kind: text, tier: flash-lite, stable: false, released: 2026-03-03, shutdown: 2026-05-25, replacement: gemini-3.1-flash-lite, discontinued: true}
+  gemini-3.1-pro-preview:
+    kind: text
+    tier: pro
+    stable: false
+    price:
+      input: 2.0
+      output: 12.0
+      long: {above: 200000, input: 4.0, output: 18.0}
+    released: 2026-02-19
+  gemini-3.1-pro-preview-customtools:
+    kind: text
+    tier: pro
+    stable: false
+    price:
+      input: 2.0
+      output: 12.0
+      long: {above: 200000, input: 4.0, output: 18.0}
+  gemini-3.5-flash: {kind: text, tier: flash, stable: true, released: 2026-05-19, replacement: gemini-3.6-flash, discontinued: true}
+  gemini-3.5-flash-lite:
+    kind: text
+    tier: flash-lite
+    stable: true
+    price: {input: 0.3, output: 2.5}
+    released: 2026-07-21
+  gemini-3.6-flash:
+    kind: text
+    tier: flash
+    stable: true
+    price:
+      input: 0.75
+      output: 3.75
+      later: {from: 2027-01-01, input: 1.5, output: 7.5}
+    released: 2026-07-21
+  gemini-3.7-flash: {kind: text, tier: flash, stable: true, released: 2026-08-13, replacement: gemini-3.8-flash, discontinued: true}
+  gemini-3.8-flash:
+    kind: text
+    tier: flash
+    stable: true
+    price:
+      input: 0.75
+      output: 3.75
+      later: {from: *id001, input: 1.5, output: 7.5}
+    released: 2026-09-02
+  gemini-4-argon:
+    kind: text
+    stable: true
+    price: {input: 4.0, output: 20.0}
+    released: 2026-10-13
+  gemini-4-carbon:
+    kind: text
+    stable: true
+    price: {input: 4.0, output: 20.0}
+    released: 2026-11-10
+  gemini-4-hydrogen:
+    kind: text
+    stable: true
+    price: {input: 1.5, output: 7.5}
+    released: 2026-11-12
+  gemini-4-neon:
+    kind: text
+    stable: true
+    price: {input: 3.0, output: 15.0}
+    released: 2026-11-18
+  gemini-flash-latest: {kind: text, tier: flash, stable: false}
+  gemini-flash-lite-latest: {kind: text, tier: flash-lite, stable: false}
+  gemini-nano-banana-2.1:
+    kind: image
+    stable: true
+    price: {input: 1.5, output: 30.0, thinking: 7.5}
+    released: 2026-10-06
+  gemini-pro-latest: {kind: text, tier: pro, stable: false}
+  gemma-4-26b-a4b-it: {kind: text, stable: true}
+  gemma-4-31b-it: {kind: text, stable: true}
+  nano-banana-pro-preview: {kind: image, stable: false}
+grok:
+  grok-4.20-0309-non-reasoning:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 1.25
+      output: 2.5
+      long: {above: 200000, input: 2.5, output: 5.0}
+    released: 2026-03-09
+    aliases: [grok-4.20-beta-0309-non-reasoning, grok-4.20-beta-latest-non-reasoning, grok-4.20-beta-non-reasoning, grok-4.20-experimental-beta-0304-non-reasoning, grok-4.20-experimental-beta-non-reasoning-latest, grok-4.20-non-reasoning, grok-4.20-non-reasoning-gv2, grok-4.20-non-reasoning-latest]
+  grok-4.20-0309-reasoning:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 1.25
+      output: 2.5
+      long: {above: 200000, input: 2.5, output: 5.0}
+    released: 2026-03-09
+    aliases: [grok-4.20, grok-4.20-0309, grok-4.20-beta, grok-4.20-beta-0309, grok-4.20-beta-0309-reasoning, grok-4.20-beta-latest, grok-4.20-beta-latest-reasoning, grok-4.20-beta-reasoning, grok-4.20-experimental-beta-0304, grok-4.20-experimental-beta-0304-reasoning, grok-4.20-experimental-beta-latest, grok-4.20-experimental-beta-reasoning-latest, grok-4.20-reasoning, grok-4.20-reasoning-gv2, grok-4.20-reasoning-latest]
+  grok-4.20-multi-agent-0309:
+    kind: text
+    stable: true
+    price:
+      input: 1.25
+      output: 2.5
+      long: {above: 200000, input: 2.5, output: 5.0}
+    released: 2026-03-09
+    aliases: [grok-4.20-multi-agent, grok-4.20-multi-agent-beta-0309, grok-4.20-multi-agent-beta-latest, grok-4.20-multi-agent-experimental-beta-0304, grok-4.20-multi-agent-experimental-beta-latest, grok-4.20-multi-agent-latest]
+  grok-4.3:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 1.25
+      output: 2.5
+      long: {above: 200000, input: 2.5, output: 5.0}
+    released: 2026-04-17
+    aliases: [grok-4.3-latest]
+  grok-4.5:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 2.0
+      output: 6.0
+      long: {above: 200000, input: 4.0, output: 12.0}
+    released: 2026-06-29
+    aliases: [grok-4.5-latest, grok-build-latest]
+  grok-4.6:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 2.0
+      output: 6.0
+      long: {above: 200000, input: 4.0, output: 12.0}
+    released: 2026-08-06
+    aliases: [grok-4.6-latest]
+  grok-4.7:
+    kind: text
+    tier: grok
+    stable: true
+    price:
+      input: 2.0
+      output: 6.0
+      long: {above: 200000, input: 4.0, output: 12.0}
+    released: 2026-09-02
+    aliases: [grok-4.7-latest]

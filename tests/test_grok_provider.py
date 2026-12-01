@@ -2,7 +2,19 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from llm.grok import _COST_PER_M, GrokProvider
+from core import model_catalog
+from core.model_catalog import Catalog, LongPrice, ModelRecord, Price
+from llm.grok import GrokProvider, cost_of, token_counts
+
+
+@pytest.fixture(autouse=True)
+def _prices():
+    # Costs come from models.yaml, so each test states its own prices.
+    price = Price(1.25, 2.50, long=LongPrice(200_000, 2.5, 5.0))
+    record = ModelRecord(price=price, aliases=["grok-4.3-latest"])
+    model_catalog.activate(Catalog({"grok": {"grok-4.3": record}}))
+    yield
+    model_catalog.reset()
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -144,49 +156,21 @@ def test_generate_raises_runtime_error_on_none_content():
 # ---------------------------------------------------------------------------
 
 
-def test_generate_computes_correct_cost_for_grok3():
-    # grok-3 is retired and confirmed (live API check, spec 039) to silently redirect
-    # to and bill as grok-4.3 ($1.25/$2.50 per million) — cost_usd must reflect that
-    # real billed rate, not the old standalone grok-3 rate.
-    provider = GrokProvider("grok-3")
-    fake_resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
+def test_generate_charges_the_recorded_price():
+    # The cost report must follow models.yaml, the only source of prices.
+    fake_resp = _make_response("x", in_tok=100_000, out_tok=1_000_000)
     with patch("llm.grok._get_client") as mock_client_fn:
         mock_client_fn.return_value.chat.completions.create.return_value = fake_resp
-        _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
+        _, usage = GrokProvider("grok-4.3-latest").generate(
+            "s", [{"role": "user", "content": "q"}]
+        )
+    assert usage.cost_usd == pytest.approx(0.125 + 2.5)
 
 
-def test_generate_computes_correct_cost_for_grok3_mini():
-    # grok-3-mini is also confirmed (live API check, spec 039) to silently redirect
-    # to and bill as grok-4.3 — same rate and same reasoning as grok-3 above.
-    provider = GrokProvider("grok-3-mini")
-    fake_resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
-    with patch("llm.grok._get_client") as mock_client_fn:
-        mock_client_fn.return_value.chat.completions.create.return_value = fake_resp
-        _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
-
-
-def test_generate_computes_correct_cost_for_grok4_3():
-    # grok-4.3 is a genuinely live model (confirmed, does not redirect) — its own
-    # entry in _COST_PER_M must carry its real rate ($1.25/$2.50 per million).
-    provider = GrokProvider("grok-4.3")
-    fake_resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
-    with patch("llm.grok._get_client") as mock_client_fn:
-        mock_client_fn.return_value.chat.completions.create.return_value = fake_resp
-        _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
-
-
-def test_generate_computes_correct_cost_for_the_grok_panelist():
-    # The default Grok panelist must report a real cost ($1.25/$2.50 per million),
-    # otherwise every run would show its spend as $0.00.
-    provider = GrokProvider("grok-4.20-0309-non-reasoning")
-    fake_resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
-    with patch("llm.grok._get_client") as mock_client_fn:
-        mock_client_fn.return_value.chat.completions.create.return_value = fake_resp
-        _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 3.75) < 0.001  # $1.25 input + $2.50 output
+def test_long_prompts_are_charged_at_the_higher_price():
+    # xAI doubles its prices above the long-context threshold (FR-025).
+    resp = _make_response("x", in_tok=1_000_000, out_tok=1_000_000)
+    assert cost_of("grok-4.3", resp) == pytest.approx(7.5)
 
 
 def test_generate_cost_defaults_to_zero_for_unknown_model():
@@ -200,32 +184,49 @@ def test_generate_cost_defaults_to_zero_for_unknown_model():
 
 
 # ---------------------------------------------------------------------------
-# cost table coverage
+# reasoning tokens (Spec 059 FR-026)
 # ---------------------------------------------------------------------------
 
 
-def test_cost_table_covers_all_expected_models():
-    # _COST_PER_M must include the genuinely-live default models plus the
-    # four retired grok-3 variants, kept as priced aliases at the grok-4.3 rate they
-    # now actually bill, so a leftover custom providers.yaml still gets a real cost.
-    expected = {
-        "grok-4.5",
-        "grok-4.3",
-        "grok-4.20-0309-non-reasoning",
-        "grok-3",
-        "grok-3-mini",
-        "grok-3-fast",
-        "grok-3-mini-fast",
-    }
-    assert expected.issubset(_COST_PER_M.keys())
+def _usage(**fields):
+    resp = MagicMock()
+    resp.usage = MagicMock(spec=list(fields))
+    for name, value in fields.items():
+        setattr(resp.usage, name, value)
+    return resp
 
 
-def test_cost_table_retired_grok3_variants_priced_at_grok4_3_rate():
-    # All four retired grok-3-family slugs are confirmed (live API check, spec 039)
-    # to redirect to and bill as grok-4.3 — their table entries must match that rate
-    # exactly, not their old individual (and now wrong) standalone rates.
-    for model in ("grok-3", "grok-3-mini", "grok-3-fast", "grok-3-mini-fast"):
-        assert _COST_PER_M[model] == (1.25, 2.50)
+def test_chat_reasoning_tokens_are_added_to_the_output():
+    # Real figures from 2026-11-30: xAI reports reasoning apart and charges it.
+    resp = _usage(
+        prompt_tokens=2310,
+        completion_tokens=664,
+        total_tokens=3473,
+        completion_tokens_details=MagicMock(reasoning_tokens=499),
+    )
+    assert token_counts(resp) == (2310, 1163, 499)
+
+
+def test_reasoning_already_in_the_output_is_not_counted_twice():
+    # When the total shows the output holds the reasoning, adding it would overcharge.
+    resp = _usage(
+        input_tokens=100,
+        output_tokens=50,
+        total_tokens=150,
+        output_tokens_details=MagicMock(reasoning_tokens=30),
+    )
+    assert token_counts(resp) == (100, 50, 30)
+
+
+def test_research_reply_reasoning_reported_apart_is_added():
+    # The research request's reply shape must be counted by the same rule.
+    resp = _usage(
+        input_tokens=100,
+        output_tokens=50,
+        total_tokens=180,
+        output_tokens_details=MagicMock(reasoning_tokens=30),
+    )
+    assert token_counts(resp) == (100, 80, 30)
 
 
 # ---------------------------------------------------------------------------
@@ -274,16 +275,6 @@ def test_grok_provider_failure_falls_through_to_next_provider():
         result = loop.run("initial brief")
     assert result.verdict == "approved concept"
     assert fallback.generate.call_count == 1
-
-
-def test_cost_table_has_newer_grok_models_at_published_rates():
-    # grok-4.6 and grok-4.7 are current xAI models priced $2.00/$6.00 per MTok;
-    # 4.5 and 4.3 keep their published rates, and the retired build-0.1 row is gone.
-    assert _COST_PER_M["grok-4.6"] == (2.00, 6.00)
-    assert _COST_PER_M["grok-4.7"] == (2.00, 6.00)
-    assert _COST_PER_M["grok-4.5"] == (2.00, 6.00)
-    assert _COST_PER_M["grok-4.3"] == (1.25, 2.50)
-    assert "grok-build-0.1" not in _COST_PER_M
 
 
 def test_generate_reports_the_finish_reason_in_token_usage():

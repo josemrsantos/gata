@@ -3,7 +3,32 @@ from unittest.mock import MagicMock
 import pytest
 
 import llm.claude as claude_mod
-from llm.claude import _COST_PER_M, ClaudeProvider
+from core import model_catalog
+from core.model_catalog import Catalog, LongPrice, ModelRecord, Price
+from llm.claude import ClaudeProvider
+
+_EFFORT = "claude-sonnet-5-5"
+
+
+@pytest.fixture(autouse=True)
+def _prices():
+    # Costs and effort come from models.yaml, so each test states its own facts.
+    model_catalog.activate(
+        Catalog(
+            {
+                "claude": {
+                    _EFFORT: ModelRecord(price=Price(2.0, 10.0), effort=True),
+                    "claude-opus-5-5": ModelRecord(price=Price(4.0, 20.0), effort=True),
+                    "claude-no-effort": ModelRecord(price=Price(1.0, 5.0)),
+                    "claude-long": ModelRecord(
+                        price=Price(0.1, 0.5, long=LongPrice(100_000, 0.5, 2.5))
+                    ),
+                }
+            }
+        )
+    )
+    yield
+    model_catalog.reset()
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -104,58 +129,26 @@ def test_generate_raises_runtime_error_on_empty_content():
 # ---------------------------------------------------------------------------
 
 
-def test_generate_computes_correct_cost_for_sonnet_4_6():
-    # generate() must compute cost_usd using claude-sonnet-4-6's $3.00/$15.00 rate.
-    import llm.claude as claude_mod
-
-    provider = ClaudeProvider("claude-sonnet-4-6")
+def test_generate_charges_the_recorded_price():
+    # The cost report must follow models.yaml, the only source of prices.
     claude_mod._client = MagicMock()
     claude_mod._client.messages.create.return_value = _make_response(
         "x", in_tok=1_000_000, out_tok=1_000_000
     )
-    _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 18.00) < 0.001  # $3 input + $15 output
+    _, usage = ClaudeProvider(_EFFORT).generate("s", [{"role": "user", "content": "q"}])
+    assert usage.cost_usd == pytest.approx(12.00)
 
 
-def test_generate_computes_correct_cost_for_opus_4_7():
-    # generate() must use claude-opus-4-7's current rate ($5.00/$25.00/MTok), not the
-    # old pre-repricing rate of $15.00/$75.00 that used to live in _COST_PER_M.
-    import llm.claude as claude_mod
-
-    provider = ClaudeProvider("claude-opus-4-7")
+def test_generate_charges_the_long_prompt_price_above_the_threshold():
+    # A request longer than the threshold is billed at the higher price (FR-025).
     claude_mod._client = MagicMock()
     claude_mod._client.messages.create.return_value = _make_response(
-        "x", in_tok=1_000_000, out_tok=1_000_000
+        "x", in_tok=200_000, out_tok=1_000_000
     )
-    _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 30.00) < 0.001  # $5 input + $25 output
-
-
-def test_generate_computes_correct_cost_for_opus_4_8():
-    # Same repricing fix as Opus 4.7 — Opus 4.8 shares the $5.00/$25.00/MTok rate.
-    import llm.claude as claude_mod
-
-    provider = ClaudeProvider("claude-opus-4-8")
-    claude_mod._client = MagicMock()
-    claude_mod._client.messages.create.return_value = _make_response(
-        "x", in_tok=1_000_000, out_tok=1_000_000
+    _, usage = ClaudeProvider("claude-long").generate(
+        "s", [{"role": "user", "content": "q"}]
     )
-    _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 30.00) < 0.001  # $5 input + $25 output
-
-
-def test_generate_computes_correct_cost_for_haiku_4_5():
-    # generate() must use claude-haiku-4-5's current rate ($1.00/$5.00/MTok), not the
-    # old Haiku 3.5 rate of $0.80/$4.00 that was left over in _COST_PER_M.
-    import llm.claude as claude_mod
-
-    provider = ClaudeProvider("claude-haiku-4-5-20251001")
-    claude_mod._client = MagicMock()
-    claude_mod._client.messages.create.return_value = _make_response(
-        "x", in_tok=1_000_000, out_tok=1_000_000
-    )
-    _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 6.00) < 0.001  # $1 input + $5 output
+    assert usage.cost_usd == pytest.approx(0.1 + 2.5)
 
 
 def test_generate_cost_defaults_to_zero_for_unknown_model():
@@ -169,80 +162,6 @@ def test_generate_cost_defaults_to_zero_for_unknown_model():
     )
     _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
     assert usage.cost_usd == 0.0
-
-
-# ---------------------------------------------------------------------------
-# cost table coverage
-# ---------------------------------------------------------------------------
-
-
-def test_cost_table_includes_new_sonnet_5_and_opus_5():
-    # _COST_PER_M must include the newer Sonnet 5 / Opus 5 models so telemetry
-    # doesn't silently report $0.00 if providers.yaml is pointed at them. Sonnet 5's
-    # introductory $2/$10 became the standard price (Anthropic's pricing page,
-    # 2026-10-04): the planned increase to $3/$15 will not occur.
-    assert _COST_PER_M["claude-sonnet-5"] == (2.00, 10.00)
-    assert _COST_PER_M["claude-opus-5"] == (5.00, 25.00)
-
-
-def test_cost_table_opus_4_7_and_4_8_match_current_pricing():
-    # Regression guard: Opus 4.7/4.8 must not silently revert to the stale
-    # ($15.00, $75.00) rate that predates the repricing this spec fixes.
-    assert _COST_PER_M["claude-opus-4-7"] == (5.00, 25.00)
-    assert _COST_PER_M["claude-opus-4-8"] == (5.00, 25.00)
-
-
-def test_cost_table_haiku_4_5_matches_current_pricing():
-    # Regression guard: Haiku 4.5 must not silently revert to the stale Haiku 3.5 rate.
-    assert _COST_PER_M["claude-haiku-4-5-20251001"] == (1.00, 5.00)
-
-
-# ---------------------------------------------------------------------------
-# price table — every non-retired, generally available model (Spec 054)
-# ---------------------------------------------------------------------------
-
-
-def test_cost_table_matches_published_rates_on_2026_10_04():
-    # Every non-retired Claude model on Anthropic's pricing page must have its
-    # published rate here (data-model: "value equals the provider's published rate
-    # on the verification date"); an unpriced model silently reports $0.00.
-    expected = {
-        "claude-sonnet-5-5": (2.00, 10.00),
-        "claude-opus-5-5": (4.00, 20.00),
-        "claude-opus-4-6": (5.00, 25.00),
-        "claude-opus-4-5-20251101": (5.00, 25.00),
-        "claude-opus-4-5": (5.00, 25.00),
-        "claude-sonnet-4-5-20250929": (3.00, 15.00),
-        "claude-fable-5-1": (10.00, 50.00),
-        "claude-fable-5": (10.00, 50.00),
-        "claude-sonnet-5": (2.00, 10.00),
-        "claude-sonnet-4-6": (3.00, 15.00),
-        "claude-sonnet-4-5": (3.00, 15.00),
-        "claude-opus-5": (5.00, 25.00),
-        "claude-opus-4-8": (5.00, 25.00),
-        "claude-opus-4-7": (5.00, 25.00),
-        "claude-haiku-4-5-20251001": (1.00, 5.00),
-    }
-    for model, rate in expected.items():
-        assert _COST_PER_M.get(model) == rate, model
-
-
-def test_cost_table_has_no_invitation_only_mythos_models():
-    # Mythos models are invitation-only (not generally available), so they are
-    # deliberately not priced in the table.
-    assert not [m for m in _COST_PER_M if "mythos" in m]
-
-
-def test_generate_computes_correct_cost_for_sonnet_5_5():
-    # claude-sonnet-5-5 is the new default creative model: generate() must price it
-    # at its published $2.00/$10.00 per MTok instead of silently reporting $0.00.
-    provider = ClaudeProvider("claude-sonnet-5-5")
-    claude_mod._client = MagicMock()
-    claude_mod._client.messages.create.return_value = _make_response(
-        "x", in_tok=1_000_000, out_tok=1_000_000
-    )
-    _, usage = provider.generate("s", [{"role": "user", "content": "q"}])
-    assert abs(usage.cost_usd - 12.00) < 0.001  # $2 input + $10 output
 
 
 # ---------------------------------------------------------------------------
@@ -334,6 +253,14 @@ def test_effort_is_ignored_for_models_that_do_not_support_it():
     _generate_with(provider, _make_response("x"))
     assert "extra_body" not in claude_mod._client.messages.create.call_args.kwargs
     assert provider.effort is None
+
+
+def test_effort_follows_the_models_record_not_its_name():
+    # Any Claude model whose list says it supports effort gets it (FR-027).
+    new = ModelRecord(effort=True)
+    model_catalog.active().models["claude"]["claude-next-9"] = new
+    assert ClaudeProvider("claude-next-9", effort="low").effort == "low"
+    assert ClaudeProvider("claude-no-effort", effort="low").effort is None
 
 
 def test_generate_reports_the_stop_reason_in_token_usage():

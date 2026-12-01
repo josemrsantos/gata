@@ -4,26 +4,9 @@ import os
 
 import openai
 
+from core import model_catalog
 from core.types import TokenUsage
 from llm.base import LLMProvider
-
-_COST_PER_M: dict[str, tuple[float, float]] = {
-    "grok-4.7": (2.00, 6.00),
-    "grok-4.6": (2.00, 6.00),
-    "grok-4.5": (2.00, 6.00),
-    "grok-4.3": (1.25, 2.50),
-    "grok-4.20-0309-non-reasoning": (1.25, 2.50),
-    # grok-3, grok-3-mini, grok-3-fast, and grok-3-mini-fast are retired (spec 039).
-    # Confirmed by a live API call (re-confirmed 2026-10-04, spec 054: xAI reports
-    # model grok-4.3 for grok-3 and grok-3-mini): all four now silently redirect to
-    # and bill as grok-4.3, so they are kept here as priced aliases at that rate
-    # rather than deleted — a leftover custom providers.yaml entry still gets a
-    # real cost instead of a silent $0.00.
-    "grok-3": (1.25, 2.50),
-    "grok-3-mini": (1.25, 2.50),
-    "grok-3-fast": (1.25, 2.50),
-    "grok-3-mini-fast": (1.25, 2.50),
-}
 
 _client: openai.OpenAI | None = None
 
@@ -36,6 +19,39 @@ def _get_client() -> openai.OpenAI:
             base_url="https://api.x.ai/v1",
         )
     return _client
+
+
+def token_counts(response) -> tuple[int, int, int]:
+    """(input, output, reasoning) tokens; output includes reasoning.
+
+    Handles both of xAI's reply shapes. Whether the output count already holds the
+    reasoning tokens is read from the reply's own total.
+    """
+    usage = getattr(response, "usage", None)
+    chat = isinstance(getattr(usage, "prompt_tokens", None), int)
+    names = (
+        ("prompt_tokens", "completion_tokens", "completion_tokens_details")
+        if chat
+        else ("input_tokens", "output_tokens", "output_tokens_details")
+    )
+    details = getattr(usage, names[2], None)
+    counts = (
+        getattr(usage, names[0], 0),
+        getattr(usage, names[1], 0),
+        getattr(details, "reasoning_tokens", 0),
+        getattr(usage, "total_tokens", 0),
+    )
+    in_tok, out_tok, reasoning, total = (
+        n if isinstance(n, int) else 0 for n in counts
+    )
+    if reasoning and total >= in_tok + out_tok + reasoning:
+        out_tok += reasoning
+    return in_tok, out_tok, reasoning
+
+
+def cost_of(model: str, response) -> float:
+    """USD for one reply at the recorded price; unpriced models cost 0.0."""
+    return model_catalog.cost("grok", model, *token_counts(response))
 
 
 class GrokProvider(LLMProvider):
@@ -82,11 +98,8 @@ class GrokProvider(LLMProvider):
             raise RuntimeError(
                 f"GrokProvider: empty response content for model {self._model}"
             )
-        usage = response.usage
-        in_tok = getattr(usage, "prompt_tokens", 0) or 0
-        out_tok = getattr(usage, "completion_tokens", 0) or 0
-        rates = _COST_PER_M.get(self._model, (0.0, 0.0))
-        cost = (in_tok * rates[0] + out_tok * rates[1]) / 1_000_000
+        in_tok, out_tok, _ = token_counts(response)
+        cost = cost_of(self._model, response)
         finish_reason = getattr(response.choices[0], "finish_reason", None)
         return text, TokenUsage(
             model=self._model,

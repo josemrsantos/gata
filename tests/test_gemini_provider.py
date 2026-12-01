@@ -1,6 +1,29 @@
 from unittest.mock import MagicMock, patch
 
-from llm.gemini import _COST_PER_M, GeminiProvider, compute_cost
+import pytest
+
+from core import model_catalog
+from core.model_catalog import Catalog, ModelRecord, Price
+from llm.gemini import GeminiProvider, compute_cost
+
+
+@pytest.fixture(autouse=True)
+def _prices():
+    # Costs come from models.yaml, so each test states its own prices.
+    model_catalog.activate(
+        Catalog(
+            {
+                "gemini": {
+                    "gemini-2.5-flash": ModelRecord(price=Price(0.3, 2.5)),
+                    "gemini-image": ModelRecord(
+                        kind="image", price=Price(0.5, 60.0, thinking=3.0)
+                    ),
+                }
+            }
+        )
+    )
+    yield
+    model_catalog.reset()
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -78,58 +101,33 @@ def test_compute_cost_defaults_to_zero_for_unknown_model():
 
 
 # ---------------------------------------------------------------------------
-# cost table coverage / currency
+# thinking tokens (Spec 059 FR-026)
 # ---------------------------------------------------------------------------
 
 
-def test_cost_table_flash_lite_matches_current_pricing():
-    # Regression guard: gemini-3.1-flash-lite must not silently revert to the stale
-    # (0.10, 0.40) launch-promo rate this spec corrects to the real (0.25, 1.50) rate.
-    assert _COST_PER_M["gemini-3.1-flash-lite"] == (0.25, 1.50)
+def _thinking_response(thoughts):
+    resp = _make_response("x", in_tok=1_000_000, out_tok=600_000)
+    resp.usage_metadata.thoughts_token_count = thoughts
+    return resp
 
 
-def test_cost_table_pro_preview_matches_current_pricing():
-    # Regression guard: gemini-3.1-pro-preview must not silently revert to the stale
-    # rate copied from gemini-2.5-pro; it has its own, higher tiered rate.
-    assert _COST_PER_M["gemini-3.1-pro-preview"] == (2.00, 12.00)
+def test_thinking_tokens_are_counted_once_as_output():
+    # Google reports thinking separately and charges it, so costs must include it.
+    with patch("llm.gemini._get_client") as mock_client_fn:
+        mock_client_fn.return_value.models.generate_content.return_value = (
+            _thinking_response(400_000)
+        )
+        _, usage = GeminiProvider("gemini-2.5-flash").generate(
+            "s", [{"role": "user", "content": "q"}]
+        )
+    assert usage.output_tokens == 1_000_000
+    assert usage.cost_usd == pytest.approx(0.3 + 2.5)
 
 
-def test_cost_table_excludes_dead_gemini_2_0_flash():
-    # gemini-2.0-flash was shut down by Google on 2026-06-01 (confirmed via official
-    # deprecation docs) — it must not remain in the cost table as if still billable.
-    assert "gemini-2.0-flash" not in _COST_PER_M
-
-
-def test_rerouted_gemini_2_5_names_are_priced_as_their_replacements():
-    # Google answers these names with another model from 2026-12-01, so an operator's
-    # old configuration must be costed at the rate actually billed.
-    assert _COST_PER_M["gemini-2.5-pro"] == _COST_PER_M["gemini-3.8-flash"]
-    assert _COST_PER_M["gemini-2.5-flash"] == _COST_PER_M["gemini-3.5-flash-lite"]
-
-
-def test_cost_table_has_current_flash_generation_rows():
-    # The newer stable Flash / Flash-Lite models must be priced at their published
-    # rates (gemini-3.8-flash is the promotional rate valid to 2026-12-31).
-    assert _COST_PER_M["gemini-3.8-flash"] == (0.75, 3.75)
-    assert _COST_PER_M["gemini-3.5-flash"] == (1.50, 9.00)
-    assert _COST_PER_M["gemini-3.5-flash-lite"] == (0.30, 2.50)
-
-
-def test_cost_table_keeps_models_that_are_still_served():
-    # Names Google's docs call shut down but that still answer live (checked
-    # 2026-10-04) are still billed, so they keep a price row (FR-005); the image
-    # models in the chain keep their published rates.
-    for model in (
-        "gemini-3.1-flash-image-preview",
-        "gemini-3-pro-image-preview",
-        "gemini-2.5-flash-image",
-        "gemini-2.5-pro",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-    ):
-        assert model in _COST_PER_M, model
-    assert _COST_PER_M["gemini-3.1-flash-image"] == (0.50, 60.00)
-    assert _COST_PER_M["gemini-3-pro-image"] == (2.00, 120.00)
+def test_image_model_thinking_is_charged_at_the_text_price():
+    # Image output costs far more than thinking, which must not be billed as image.
+    cost = compute_cost("gemini-image", 0, 1_000_000, 400_000)
+    assert cost == pytest.approx(0.6 * 60.0 + 0.4 * 3.0)
 
 
 def test_generate_reports_the_finish_reason_in_token_usage():
